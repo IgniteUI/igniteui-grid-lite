@@ -1,7 +1,8 @@
 import type { ReactiveController } from 'lit';
 import { NO_SCROLL, SENTINEL_NODE } from '../internal/constants.js';
 import type { ActiveNode, NavigateToOptions } from '../internal/types.js';
-import { clamp, visibleColumns } from '../internal/utils.js';
+import { visibleColumns } from '../internal/utils.js';
+import { nextCell } from './active-cell.js';
 import type { GridDOMController } from './dom.js';
 import type { StateController } from './state.js';
 
@@ -13,16 +14,10 @@ export function activeNodeFor<T extends object>(active: ActiveNode<T>, index: nu
   return active.row === index ? active : (SENTINEL_NODE as ActiveNode<T>);
 }
 
-export class NavigationController<T extends object> implements ReactiveController {
-  protected handlers = new Map<string, () => void>([
-    ['ArrowDown', () => this.#moveToRow(this.nextNode.row + 1)],
-    ['ArrowUp', () => this.#moveToRow(this.nextNode.row - 1)],
-    ['ArrowLeft', () => this.#moveToColumn(-1)],
-    ['ArrowRight', () => this.#moveToColumn(1)],
-    ['Home', () => this.#moveToRow(0)],
-    ['End', () => this.#moveToRow(this._state.host.totalItems - 1)],
-  ]);
+/** Keys that scroll the cell, not the row. */
+const COLUMN_KEYS = new Set(['ArrowLeft', 'ArrowRight']);
 
+export class NavigationController<T extends object> implements ReactiveController {
   protected get _virtualizer() {
     return this._dom.virtualizer;
   }
@@ -105,43 +100,28 @@ export class NavigationController<T extends object> implements ReactiveControlle
     this._state.host.addController(this);
   }
 
-  /** Activates `row` (clamped to the data range) and scrolls it into view. */
-  #moveToRow(row: number) {
-    const clamped = clamp(row, 0, this._state.host.totalItems - 1);
-
-    this.active = Object.assign(this.nextNode, { row: clamped });
-    this._virtualizer?.scrollToIndex(clamped, SCROLL_NEAREST);
-  }
-
-  /**
-   * Steps the active column by `offset`, clamping at the visible ends. A hidden
-   * or missing key (index -1) lands on the first visible column.
-   */
-  #moveToColumn(offset: -1 | 1) {
-    const next = this.nextNode;
-    const columns = this._columns;
-
-    const index = columns.findIndex((column) => column.field === next.column);
-    const target = clamp(index + offset, 0, columns.length - 1);
-
-    this.active = Object.assign(next, { column: columns[target].field });
-    this.scrollToCell(this.active);
-  }
-
   public hostDisconnected() {
     this.active = SENTINEL_NODE as ActiveNode<T>;
   }
 
   public navigate(event: KeyboardEvent) {
-    const handler = this.handlers.get(event.key);
+    const from = this._active === SENTINEL_NODE ? undefined : this._active;
+    const columns = this._columns.map((column) => column.field);
+    const node = nextCell(from, event.key, { columns, rows: this._state.host.totalItems });
 
-    // Nothing to move to without a visible column or a data row.
-    if (!handler || this._columns.length === 0 || this._state.host.totalItems === 0) {
+    if (!node) {
       return;
     }
 
     event.preventDefault();
-    handler();
+    this.active = node;
+
+    if (COLUMN_KEYS.has(event.key)) {
+      this.scrollToCell(node);
+    } else {
+      this._virtualizer?.scrollToIndex(node.row, SCROLL_NEAREST);
+    }
+
     this.#focusActiveCell();
   }
 
