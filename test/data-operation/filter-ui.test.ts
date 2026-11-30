@@ -442,6 +442,18 @@ describe('Grid UI filter', () => {
       expect(TDD.grid.totalItems).to.equal(2);
     });
 
+    it('A condition change after a canceled input commits the typed term', async () => {
+      TDD.grid.addEventListener('filtering', (e) => e.preventDefault(), { once: true });
+
+      await TDD.activateFilterRow('importance');
+      await TDD.filterByInput('m');
+      await TDD.changeFilterCondition('startsWith');
+
+      expect(TDD.grid.filterExpressions).lengthOf(1);
+      expect(TDD.grid.filterExpressions[0].searchTerm).to.equal('m');
+      expect(TDD.grid.totalItems).to.equal(3);
+    });
+
     it('Canceling `filtering` on condition change leaves the expression untouched', async () => {
       await TDD.activateFilterRow('importance');
       await TDD.filterByInput('l');

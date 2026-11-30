@@ -187,8 +187,11 @@ export default class IgcFilterRow<T extends object> extends LitElement {
     this.#link(draft as FilterExpression<T>, entry);
   }
 
-  #link(draft: FilterExpression<T>, entry: FilterEntry<T>) {
-    this.#links.set(draft, entry);
+  #link(draft: FilterExpression<T>, entry?: FilterEntry<T>) {
+    if (entry) {
+      this.#links.set(draft, entry);
+    }
+
     this.expression = draft;
   }
 
@@ -197,10 +200,12 @@ export default class IgcFilterRow<T extends object> extends LitElement {
     const draft = { ...this.expression, ...change } as FilterExpression<T>;
     const { name } = draft.condition as FilterOperation<T>;
     const candidate = { ...draft, condition: name } as FilterExpression<T>;
-    const entry = this.filterController.filterWithEvent(candidate, type, this.#entry);
+    const editing = this.#entry;
+    const entry = this.filterController.filterWithEvent(candidate, type, editing);
 
-    // Canceled.
+    // Canceled: the draft keeps the edit, so the next commit includes it.
     if (!entry) {
+      this.#link(draft, editing);
       return;
     }
 
