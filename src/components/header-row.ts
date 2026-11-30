@@ -2,9 +2,9 @@ import { consume } from '@lit/context';
 import { html, LitElement } from 'lit';
 import { property } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
-import type { StateController } from '../controllers/state.js';
+import type { HeaderState } from '../controllers/header-state.js';
 import { addA11y, HEADER_ROW_INDEX } from '../internal/a11y.js';
-import { GRID_STATE_CONTEXT } from '../internal/context.js';
+import { HEADER_STATE_CONTEXT } from '../internal/context.js';
 import { getElementFromEventPath } from '../internal/element-from-event-path.js';
 import { partMap } from '../internal/part-map.js';
 import { registerComponent } from '../internal/register.js';
@@ -24,8 +24,8 @@ export default class IgcGridLiteHeaderRow<T extends object> extends LitElement {
     registerComponent(IgcGridLiteHeaderRow, IgcGridLiteHeader);
   }
 
-  @consume({ context: GRID_STATE_CONTEXT, subscribe: true })
-  private readonly _state?: StateController<T>;
+  @consume({ context: HEADER_STATE_CONTEXT, subscribe: true })
+  private readonly _state?: HeaderState<T>;
 
   @property({ attribute: false })
   public adoptRootStyles = false;
@@ -48,11 +48,10 @@ export default class IgcGridLiteHeaderRow<T extends object> extends LitElement {
 
   private _setActiveFilterColumn(event: PointerEvent): void {
     const header = getElementFromEventPath<IgcGridLiteHeader<T>>(IgcGridLiteHeader.tagName, event);
-    this._state?.filtering.setActiveColumn(header?.column);
+    this._state?.actions.editFilter(header?.column);
   }
 
   protected override render() {
-    const filterRow = this._state?.filtering.filterRow;
     const columns = visibleColumns(this.columns);
 
     return html`
@@ -61,7 +60,7 @@ export default class IgcGridLiteHeaderRow<T extends object> extends LitElement {
         (column) => column.field,
         (column, index) => html`
           <igc-grid-lite-header
-            part=${partMap({ filtered: column.field === filterRow?.column?.field })}
+            part=${partMap({ filtered: column.field === this._state?.filterEditor })}
             .adoptRootStyles=${this.adoptRootStyles}
             .column=${column}
             ._colIndex=${index + 1}

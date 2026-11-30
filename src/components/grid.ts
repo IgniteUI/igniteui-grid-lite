@@ -9,11 +9,12 @@ import { eventOptions, property, state } from 'lit/decorators.js';
 import { cache } from 'lit/directives/cache.js';
 import { styleMap } from 'lit/directives/style-map.js';
 import { createDomController } from '../controllers/dom.js';
+import { HeaderStateProvider, headerActions } from '../controllers/header-state.js';
 import { activeNodeFor } from '../controllers/navigation.js';
 import { DataPipeline } from '../controllers/pipeline.js';
 import { createStateController } from '../controllers/state.js';
 import { addA11y, headerRowsFor } from '../internal/a11y.js';
-import { FOCUS_WITHIN, NO_SCROLL } from '../internal/constants.js';
+import { DEFAULT_SORT_MODE, FOCUS_WITHIN, NO_SCROLL } from '../internal/constants.js';
 import { COLUMN_UPDATE_CONTEXT, GRID_STATE_CONTEXT } from '../internal/context.js';
 import { getElementFromEventPath } from '../internal/element-from-event-path.js';
 import { EventEmitterBase } from '../internal/mixins/event-emitter.js';
@@ -163,6 +164,12 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
     this._dataState = view;
   });
 
+  /** What the headers read and do. Synced in `update()`. */
+  private readonly _headerState = new HeaderStateProvider<T>(
+    this,
+    headerActions(this._stateController)
+  );
+
   protected readonly _stateProvider = new ContextProvider(this, {
     context: GRID_STATE_CONTEXT,
     initialValue: this._stateController,
@@ -235,7 +242,7 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
   /** Sort configuration property for the grid. */
   @property({ attribute: false })
   public sortingOptions: GridLiteSortingOptions = {
-    mode: 'multiple',
+    mode: DEFAULT_SORT_MODE,
   };
 
   /**
@@ -318,12 +325,6 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
     return this._dataState.length;
   }
 
-  @watch('sortingOptions', { waitUntilFirstUpdate: true })
-  protected sortingOptionsChanged() {
-    // Headers render the multi-sort position out of this option.
-    this._stateController.updateObservers();
-  }
-
   @watch('data')
   protected dataChanged() {
     this._source = [...this.data];
@@ -366,6 +367,16 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
   protected override update(props: PropertyValues<this>): void {
     this._resetScroll();
     this._pipeline.run(this._source, this._model.query);
+
+    // Headers re-render only when one of these values changed.
+    const { resizing, filtering } = this._stateController;
+    this._headerState.sync({
+      sorting: this._model.query.sorting,
+      sortMode: this.sortingOptions.mode,
+      resizing: resizing.indicatorActive,
+      filterEditor: filtering.editorColumn,
+    });
+
     super.update(props);
   }
 

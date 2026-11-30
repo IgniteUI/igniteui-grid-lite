@@ -426,6 +426,7 @@ describe('Grid adopt-root-styles property', () => {
       const column = adoptRootStylesTDD.grid.querySelector('igc-grid-lite-column')!;
       column.headerTemplate = (ctx: IgcHeaderContext<TestData>) =>
         litHtml`<div class="custom-header-class">${ctx.column.header || ctx.column.field}</div>`;
+      await column.updateComplete;
       await adoptRootStylesTDD.grid.updateComplete;
       await adoptRootStylesTDD.headerRow.updateComplete;
 

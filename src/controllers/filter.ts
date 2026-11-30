@@ -23,7 +23,7 @@ export class FilterController<T extends object> {
     return this._stateController.host;
   }
 
-  public get filterRow(): IgcFilterRow<T> | null {
+  get #filterRow(): IgcFilterRow<T> | null {
     return this._dom.filterRow;
   }
 
@@ -50,7 +50,7 @@ export class FilterController<T extends object> {
   }
 
   public setActiveColumn(column?: ColumnConfiguration<T>) {
-    const filterRow = this.filterRow;
+    const filterRow = this.#filterRow;
 
     if (!(column?.filterable && filterRow?.active)) {
       return;
@@ -58,9 +58,16 @@ export class FilterController<T extends object> {
 
     filterRow.column = column;
     filterRow.expression = this.getDefaultExpression(column);
+  }
 
-    // The header row marks the filtered column.
-    this._stateController.updateObservers();
+  /** The column whose filter editor is open, if any. */
+  public get editorColumn(): Keys<T> | undefined {
+    return this.#filterRow?.editorColumn;
+  }
+
+  /** The editor opened, closed or moved: the grid passes its column to the header row. */
+  public editorChanged(): void {
+    this.host.requestUpdate();
   }
 
   /** A new draft on the column's first condition. Omitted options follow the column. */
