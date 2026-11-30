@@ -49,10 +49,6 @@ export default class IgcGridLiteHeader<T extends object> extends LitElement {
   @consume({ context: HEADER_STATE_CONTEXT, subscribe: true })
   private readonly _state!: HeaderState<T>;
 
-  private get _actions() {
-    return this._state.actions;
-  }
-
   @property({ attribute: false })
   public column!: ColumnConfiguration<T>;
 
@@ -85,8 +81,7 @@ export default class IgcGridLiteHeader<T extends object> extends LitElement {
       this._adoptedStylesController.shouldAdoptStyles(this._shouldAdoptStyles);
     }
 
-    // Sort state arrives through context, not a property, so the ARIA state is
-    // resolved on each update instead of dirty-checked.
+    // Sort state arrives through context, not a property: resolve ARIA on each update.
     this._a11y.set({ ariaColIndex: `${this._colIndex}`, ariaSort: this.#ariaSort() });
 
     super.update(props);
@@ -121,7 +116,7 @@ export default class IgcGridLiteHeader<T extends object> extends LitElement {
 
   #handleClick(e: Event) {
     e.stopPropagation();
-    this._actions.sort(this.column);
+    this._state.actions.sort(this.column);
   }
 
   #handleResize = ({ clientX }: PointerEvent) => {
@@ -129,7 +124,7 @@ export default class IgcGridLiteHeader<T extends object> extends LitElement {
     const width = Math.max(clientX - left, MIN_COL_RESIZE_WIDTH);
     const x = this.offsetLeft + width;
 
-    this._actions.resize(this.column, width, x);
+    this._state.actions.resize(this.column, width, x);
   };
 
   #handleResizeStart(ev: PointerEvent) {
@@ -138,17 +133,17 @@ export default class IgcGridLiteHeader<T extends object> extends LitElement {
     ev.preventDefault();
 
     this.#addResizeEventHandlers();
-    this._actions.resizeStart(this);
+    this._state.actions.resizeStart(this);
 
     (target as HTMLElement).setPointerCapture(pointerId);
   }
 
   #handlePointerLost = () => {
     this.removeEventListener('pointermove', this.#handleResize);
-    this._actions.resizeStop();
+    this._state.actions.resizeStop();
   };
 
-  #handleAutosize = () => this._actions.autosize(this.column, this);
+  #handleAutosize = () => this._state.actions.autosize(this.column, this);
 
   protected renderSortPart() {
     const sort = this.#sort;

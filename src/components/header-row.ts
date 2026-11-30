@@ -60,7 +60,7 @@ export default class IgcGridLiteHeaderRow<T extends object> extends LitElement {
         (column) => column.field,
         (column, index) => html`
           <igc-grid-lite-header
-            part=${partMap({ filtered: column.field === this._state?.filtering })}
+            part=${partMap({ filtered: column.field === this._state?.filterEditor })}
             .adoptRootStyles=${this.adoptRootStyles}
             .column=${column}
             ._colIndex=${index + 1}

@@ -118,6 +118,11 @@ export default class IgcFilterRow<T extends object> extends LitElement {
   @property({ attribute: false })
   public active = false;
 
+  /** The column whose editor is open, if any. */
+  public get editorColumn(): Keys<T> | undefined {
+    return this.active ? this.column.field : undefined;
+  }
+
   @query(IgcInputComponent.tagName)
   public input!: IgcInputComponent;
 
@@ -163,6 +168,10 @@ export default class IgcFilterRow<T extends object> extends LitElement {
   protected override update(props: PropertyValues<this>): void {
     if (props.has('adoptRootStyles')) {
       this._adoptedStylesController.shouldAdoptStyles(this._shouldAdoptStyles);
+    }
+
+    if (this.hasUpdated && (props.has('active') || props.has('column'))) {
+      this.filterController.editorChanged();
     }
 
     super.update(props);
@@ -304,9 +313,6 @@ export default class IgcFilterRow<T extends object> extends LitElement {
     if (!this.active) {
       this.column = DEFAULT_COLUMN_CONFIG as ColumnConfiguration<T>;
     }
-
-    // The grid passes the column whose filter editor is open to the header row.
-    this.state.host.requestUpdate();
   }
 
   #chipCriteriaFor(entry: ShownEntry<T>) {

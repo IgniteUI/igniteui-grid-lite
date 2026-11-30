@@ -1,58 +1,24 @@
-import { expect, fixture, html } from '@open-wc/testing';
-import { LitElement } from 'lit';
-import sinon from 'sinon';
+import { expect } from '@open-wc/testing';
 import IgcGridLiteHeader from '../src/components/header.js';
-import {
-  type HeaderActions,
-  HeaderStateProvider,
-  type HeaderValues,
-} from '../src/controllers/header-state.js';
+import { type HeaderValues, IDLE_HEADER } from '../src/controllers/header-state.js';
 import { ariaOf } from '../src/internal/a11y.js';
 import { SORT_ICON_ASCENDING, SORT_ICON_DESCENDING } from '../src/internal/constants.js';
-import type { ColumnConfiguration } from '../src/internal/types.js';
 import { createColumnConfiguration } from '../src/internal/utils.js';
 import HeaderTestFixture from './utils/header-fixture.js';
+import { mountUnderHost } from './utils/header-state-host.js';
 
 type Item = { id: number; name: string };
 
-const HOST_TAG = 'test-header-host';
-
 const NAME = createColumnConfiguration<Item>({ field: 'name', sortable: true, resizable: true });
 
-const idle: HeaderValues<Item> = { sorting: [], sortMode: 'multiple', resizing: false };
+const idle = IDLE_HEADER as HeaderValues<Item>;
 
-/** Stands in for the grid: provides the header view. */
-class HeaderHost extends LitElement {
-  public readonly actions = {
-    sort: sinon.spy(),
-    editFilter: sinon.spy(),
-    resizeStart: sinon.spy(),
-    resize: sinon.spy(),
-    resizeStop: sinon.spy(),
-    autosize: sinon.spy(),
-  } satisfies HeaderActions<Item>;
-
-  public readonly provider = new HeaderStateProvider<Item>(this, this.actions);
-
-  protected override render() {
-    return html`<slot></slot>`;
-  }
-}
-
-if (!customElements.get(HOST_TAG)) {
-  customElements.define(HOST_TAG, HeaderHost);
-}
-
-async function setup(values: HeaderValues<Item>, column: ColumnConfiguration<Item> = NAME) {
+async function setup(values: HeaderValues<Item>) {
   IgcGridLiteHeader.register();
 
-  const host = await fixture<HeaderHost>(
-    html`<test-header-host><igc-grid-lite-header .column=${column}></igc-grid-lite-header></test-header-host>`
-  );
-  const element = host.querySelector<IgcGridLiteHeader<Item>>(IgcGridLiteHeader.tagName)!;
-
-  host.provider.sync(values);
-  await element.updateComplete;
+  const element = document.createElement(IgcGridLiteHeader.tagName) as IgcGridLiteHeader<Item>;
+  element.column = NAME;
+  const host = await mountUnderHost(element, values);
 
   return { host, element, header: new HeaderTestFixture(element) };
 }

@@ -33,7 +33,7 @@ export class ResizeController<T extends object> {
     this._state.model.patchColumns([{ field: column.field, width }]);
   }
 
-  /** The grid renders the indicator, and passes it to the headers' `resizing` part. */
+  /** The grid renders the indicator and syncs the headers. */
   #indicatorChanged() {
     this.host.requestUpdate();
   }

@@ -1,5 +1,5 @@
 import type { IgcVirtualScrollComponentEventMap } from 'igniteui-webcomponents';
-import type { ActiveNode, ColumnConfiguration } from './types.js';
+import type { ActiveNode, ColumnConfiguration, GridLiteSortingOptions } from './types.js';
 
 const columnKey = Symbol();
 const NON_EXISTING_COLUMN = Symbol();
@@ -8,6 +8,8 @@ export const SORT_ICON_ASCENDING = 'arrow-upward' as const;
 export const SORT_ICON_DESCENDING = 'arrow-downward' as const;
 
 export const MIN_COL_RESIZE_WIDTH = 80;
+
+export const DEFAULT_SORT_MODE: GridLiteSortingOptions['mode'] = 'multiple';
 
 export const FOCUS_WITHIN = ':focus-within';
 

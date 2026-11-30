@@ -49,14 +49,9 @@ class StateController<T extends object> {
     this.resizing = new ResizeController(this, dom);
   }
 
-  /** Pings the filter row, the last consumer of the whole state. Call at mutation points only. */
-  public updateObservers(): void {
-    this._observersCallback();
-  }
-
-  /** Every change re-renders. The pipeline skips an unchanged query. */
+  /** Re-renders the grid and pings the filter row. The pipeline skips an unchanged query. */
   #modelChanged(): void {
-    this.updateObservers();
+    this._observersCallback();
     this.host.requestUpdate();
   }
 }
