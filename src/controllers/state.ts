@@ -49,7 +49,7 @@ class StateController<T extends object> {
     this.resizing = new ResizeController(this, dom);
   }
 
-  /** Pings the state consumers (headers, header row, filter row). Call at mutation points only. */
+  /** Pings the filter row, the last consumer of the whole state. Call at mutation points only. */
   public updateObservers(): void {
     this._observersCallback();
   }

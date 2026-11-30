@@ -1,4 +1,5 @@
 import { expect, html } from '@open-wc/testing';
+import sinon from 'sinon';
 import type { ResizeController } from '../src/controllers/resize.js';
 import { MIN_COL_RESIZE_WIDTH } from '../src/internal/constants.js';
 import type { Keys } from '../src/internal/types.js';
@@ -78,6 +79,18 @@ describe('Column resizing', () => {
 
       await TDD.stopResizeHeader('name');
       expect(TDD.headers.get('name').isResizing).to.be.false;
+    });
+
+    it('A resize drag re-renders only the resized header', async () => {
+      await TDD.startResizeHeader('name');
+      const render = sinon.spy(TDD.headers.get('id').element as any, 'render');
+
+      await TDD.resizeHeader('name', 50);
+      await TDD.resizeHeader('name', 100);
+      await TDD.stopResizeHeader('name');
+
+      // Stop hides the indicator: one re-render for the `resizing` part.
+      expect(render.callCount).to.equal(1);
     });
 
     it('Header is sized correctly', async () => {

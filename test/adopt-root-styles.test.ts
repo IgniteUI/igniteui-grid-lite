@@ -428,6 +428,7 @@ describe('Grid adopt-root-styles property', () => {
         litHtml`<div class="custom-header-class">${ctx.column.header || ctx.column.field}</div>`;
       await adoptRootStylesTDD.grid.updateComplete;
       await adoptRootStylesTDD.headerRow.updateComplete;
+      await nextFrame();
 
       header = adoptRootStylesTDD.headers.get('name');
       headerElement = header.element;

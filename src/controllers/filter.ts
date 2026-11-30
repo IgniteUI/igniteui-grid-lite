@@ -59,8 +59,8 @@ export class FilterController<T extends object> {
     filterRow.column = column;
     filterRow.expression = this.getDefaultExpression(column);
 
-    // The header row marks the filtered column.
-    this._stateController.updateObservers();
+    // The grid passes the filtered column to the header row.
+    this.host.requestUpdate();
   }
 
   /** A new draft on the column's first condition. Omitted options follow the column. */

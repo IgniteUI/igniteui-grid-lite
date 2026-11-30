@@ -305,8 +305,8 @@ export default class IgcFilterRow<T extends object> extends LitElement {
       this.column = DEFAULT_COLUMN_CONFIG as ColumnConfiguration<T>;
     }
 
-    // The header row marks the column whose filter editor is open.
-    this.state.updateObservers();
+    // The grid passes the column whose filter editor is open to the header row.
+    this.state.host.requestUpdate();
   }
 
   #chipCriteriaFor(entry: ShownEntry<T>) {

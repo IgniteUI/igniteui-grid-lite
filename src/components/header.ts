@@ -6,14 +6,14 @@ import {
 } from 'igniteui-webcomponents';
 import { html, LitElement, nothing, type PropertyValues } from 'lit';
 import { property } from 'lit/decorators.js';
-import type { StateController } from '../controllers/state.js';
+import type { HeaderState } from '../controllers/header-state.js';
 import { addA11y } from '../internal/a11y.js';
 import {
   MIN_COL_RESIZE_WIDTH,
   SORT_ICON_ASCENDING,
   SORT_ICON_DESCENDING,
 } from '../internal/constants.js';
-import { GRID_STATE_CONTEXT } from '../internal/context.js';
+import { HEADER_STATE_CONTEXT } from '../internal/context.js';
 import { partMap } from '../internal/part-map.js';
 import { registerComponent } from '../internal/register.js';
 import { GRID_HEADER_TAG } from '../internal/tags.js';
@@ -46,13 +46,12 @@ export default class IgcGridLiteHeader<T extends object> extends LitElement {
     return Boolean(this.column.sortable);
   }
 
-  protected get resizeController() {
-    return this.state.resizing;
-  }
+  @consume({ context: HEADER_STATE_CONTEXT, subscribe: true })
+  private readonly _state!: HeaderState<T>;
 
-  @consume({ context: GRID_STATE_CONTEXT, subscribe: true })
-  @property({ attribute: false })
-  public state!: StateController<T>;
+  private get _actions() {
+    return this._state.actions;
+  }
 
   @property({ attribute: false })
   public column!: ColumnConfiguration<T>;
@@ -86,8 +85,8 @@ export default class IgcGridLiteHeader<T extends object> extends LitElement {
       this._adoptedStylesController.shouldAdoptStyles(this._shouldAdoptStyles);
     }
 
-    // Sort state reaches the header as a context ping, not a property change, so
-    // the ARIA state is resolved on each update instead of dirty-checked.
+    // Sort state arrives through context, not a property, so the ARIA state is
+    // resolved on each update instead of dirty-checked.
     this._a11y.set({ ariaColIndex: `${this._colIndex}`, ariaSort: this.#ariaSort() });
 
     super.update(props);
@@ -95,7 +94,7 @@ export default class IgcGridLiteHeader<T extends object> extends LitElement {
 
   /** The applied sort, if any. */
   get #sort() {
-    return this.state.model.query.sorting.find((expr) => expr.key === this.column.field);
+    return this._state.sorting.find((expr) => expr.key === this.column.field);
   }
 
   /** `aria-sort` applies only to a sortable header. */
@@ -122,7 +121,7 @@ export default class IgcGridLiteHeader<T extends object> extends LitElement {
 
   #handleClick(e: Event) {
     e.stopPropagation();
-    this.state.sorting.sortFromHeaderClick(this.column);
+    this._actions.sort(this.column);
   }
 
   #handleResize = ({ clientX }: PointerEvent) => {
@@ -130,7 +129,7 @@ export default class IgcGridLiteHeader<T extends object> extends LitElement {
     const width = Math.max(clientX - left, MIN_COL_RESIZE_WIDTH);
     const x = this.offsetLeft + width;
 
-    this.resizeController.resize(this.column, width, x);
+    this._actions.resize(this.column, width, x);
   };
 
   #handleResizeStart(ev: PointerEvent) {
@@ -139,17 +138,17 @@ export default class IgcGridLiteHeader<T extends object> extends LitElement {
     ev.preventDefault();
 
     this.#addResizeEventHandlers();
-    this.resizeController.start(this);
+    this._actions.resizeStart(this);
 
     (target as HTMLElement).setPointerCapture(pointerId);
   }
 
   #handlePointerLost = () => {
     this.removeEventListener('pointermove', this.#handleResize);
-    this.resizeController.stop();
+    this._actions.resizeStop();
   };
 
-  #handleAutosize = () => this.resizeController.autosize(this.column, this);
+  #handleAutosize = () => this._actions.autosize(this.column, this);
 
   protected renderSortPart() {
     const sort = this.#sort;
@@ -159,8 +158,8 @@ export default class IgcGridLiteHeader<T extends object> extends LitElement {
     }
 
     // Column position in the multi-sort order.
-    const position = sort ? this.state.model.query.sorting.indexOf(sort) : -1;
-    const multiple = this.state.host.sortingOptions.mode === 'multiple';
+    const position = sort ? this._state.sorting.indexOf(sort) : -1;
+    const multiple = this._state.sortMode === 'multiple';
     const icon = sort?.direction === 'descending' ? SORT_ICON_DESCENDING : SORT_ICON_ASCENDING;
 
     return html`<span
@@ -203,7 +202,7 @@ export default class IgcGridLiteHeader<T extends object> extends LitElement {
         part=${partMap({
           content: true,
           sortable: this.isSortable,
-          resizing: this.resizeController.indicatorActive,
+          resizing: this._state.resizing,
         })}
       >
         ${this.renderContentPart()}

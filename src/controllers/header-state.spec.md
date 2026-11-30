@@ -57,3 +57,5 @@ The actions object is the same across views, so a consumer can keep a reference.
 ## Tests
 
 - `test/header-state.test.ts`: when a new view is provided, through a stub host and consumer.
+- `test/header.test.ts`: a header under a stub provider, without a grid.
+- `test/resize.test.ts`, "A resize drag re-renders only the resized header": through the grid.
