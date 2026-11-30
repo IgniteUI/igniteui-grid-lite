@@ -387,6 +387,20 @@ describe('GridModel', () => {
       expect(model.filtering).to.eql([{ key: 'name', condition: 'startsWith', searchTerm: 'b' }]);
     });
 
+    it('saves into a stored entry, else adds', () => {
+      const { model } = setup();
+      model.setColumns([NAME]);
+      const added = model.save({ key: 'name', condition: 'contains', searchTerm: 'a' });
+
+      const saved = model.save({ key: 'name', condition: 'contains', searchTerm: 'b' }, added);
+      model.remove(added);
+      const readded = model.save({ key: 'name', condition: 'contains', searchTerm: 'c' }, added);
+
+      expect(saved === added, 'modifies the stored entry').to.be.true;
+      expect(readded === added, 'adds once the entry is gone').to.be.false;
+      expect(model.filtering).to.eql([{ key: 'name', condition: 'contains', searchTerm: 'c' }]);
+    });
+
     it('removes an entry', () => {
       const { model } = setup();
       model.setColumns([NAME]);

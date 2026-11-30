@@ -199,14 +199,23 @@ export default class GridTestFixture<T extends object> {
     await this.waitForUpdate();
   }
 
+  protected columnElement(key: Keys<T>) {
+    const elements = Array.from(this.grid.querySelectorAll(GRID_COLUMN_TAG));
+    return elements.find((element) => element.field === key);
+  }
+
   public async updateColumns(columns: ColumnConfiguration<T> | ColumnConfiguration<T>[]) {
-    const colElements = Array.from(this.grid.querySelectorAll(GRID_COLUMN_TAG));
     for (const col of asArray(columns)) {
-      const elem = colElements.find((x) => x.field === col.field);
+      const elem = this.columnElement(col.field);
       elem && Object.assign(elem, col);
     }
     await this.waitForUpdate();
     return this;
+  }
+
+  public async removeColumn(key: Keys<T>) {
+    this.columnElement(key)?.remove();
+    await this.waitForUpdate();
   }
 
   public async sort(config: SortingExpression<T> | SortingExpression<T>[]) {

@@ -19,7 +19,7 @@ Before the first sync, consumers get `IDLE_HEADER`: no sort, the default sort mo
 | `sorting` | `model.query.sorting` | sort icon, `aria-sort`, position in the multi-sort order |
 | `sortMode` | `grid.sortingOptions.mode` | the position badge, shown in `'multiple'` mode only |
 | `resizing` | `ResizeController.indicatorActive` | the header's `resizing` part |
-| `filterEditor` | `FilterController.editorColumn` | the header row's `filtered` part |
+| `filterEditor` | `FilterEditor.state.open` | the header row's `filtered` part |
 | `actions` | `headerActions(state)`, the same in every object | header clicks, resizing, moving the filter editor |
 
 Values are compared by identity. `sorting` is the model's query part, which stays the same object until sorting changes. See `model.spec.md`.
@@ -31,11 +31,11 @@ During a resize drag only the width changes, so the header state stays: the resi
 ## Timing
 
 - A column change reaches its header through the header row, one update after the grid's, the same way it reaches cells.
-- The filter row calls `FilterController.editorChanged()` whenever its editor opens, closes or moves. That runs a grid update, which keeps `filterEditor` current. The body does not re-render: its inputs keep their identity.
+- When the filter editor opens, closes or moves, it runs a grid update, which keeps `filterEditor` current. The body does not re-render: its inputs keep their identity.
 
 ## Not in the header state
 
-- **The filter row.** It still consumes the whole `StateController` and re-renders on every model change, until the filter-editor session moves out of it.
+- **The filter row.** It gets the filter editor's state as a property. See `filter-editor.spec.md`.
 - **Columns.** The header row gets them as a property.
 
 ## Design decisions

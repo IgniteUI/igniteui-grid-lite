@@ -169,6 +169,50 @@ describe('Grid UI filter', () => {
       TDD.assertHasHeaderFilterStyle('id');
     });
 
+    it('Selects the input when the editor opens', async () => {
+      await TDD.activateFilterRow('name');
+
+      const focused = TDD.filterRow.element.shadowRoot!.activeElement;
+      expect(focused === TDD.filterRow.input, 'focus should be on the input').to.be.true;
+    });
+
+    it('Focuses the input after removing any chip in the open editor', async () => {
+      await TDD.activateFilterRow('importance');
+      await TDD.filterByInput('l');
+      await TDD.commitInput();
+      await TDD.filterByInput('h');
+
+      // The removed chip had focus: it leaves the DOM.
+      TDD.filterRow.input.blur();
+      await TDD.removeChip(TDD.activeChips[0]);
+
+      const focused = TDD.filterRow.element.shadowRoot!.activeElement;
+      expect(focused === TDD.filterRow.input, 'focus should be on the input').to.be.true;
+    });
+
+    it('Sorting does not re-render the filter row', async () => {
+      const render = sinon.spy(TDD.filterRow.element as any, 'render');
+
+      await TDD.sort({ key: 'name', direction: 'ascending' });
+
+      expect(render.callCount).to.equal(0);
+    });
+
+    const unfilterable: [string, () => Promise<unknown>][] = [
+      ['hidden', () => TDD.updateColumns({ field: 'name', hidden: true })],
+      ['made non-filterable', () => TDD.updateColumns({ field: 'name', filterable: false })],
+      ['removed', () => TDD.removeColumn('name')],
+    ];
+
+    for (const [change, apply] of unfilterable) {
+      it(`Closes the editor when its column is ${change}`, async () => {
+        await TDD.activateFilterRow('name');
+        await apply();
+
+        TDD.assertInactiveFilterRowState();
+      });
+    }
+
     it('Does not change header style when clicking on a non-filterable column', async () => {
       await TDD.updateColumns({ field: 'active', filterable: false });
       await TDD.activateFilterRow('name');
@@ -299,6 +343,17 @@ describe('Grid UI filter', () => {
       expect(TDD.rows.first.data.name).to.equal('A');
     });
 
+    it('Number column keeps a partial term while typing', async () => {
+      await TDD.updateColumns({ field: 'id', dataType: 'number', filterable: true });
+
+      await TDD.activateFilterRow('id');
+      await TDD.filterByInput('5');
+      await TDD.filterByInput('-');
+
+      expect(TDD.filterRow.input.value).to.equal('-');
+      expect(TDD.grid.filterExpressions).to.be.empty;
+    });
+
     it('Number column, single filter [correct type]', async () => {
       await TDD.updateColumns({ field: 'id', dataType: 'number', filterable: true });
 
@@ -357,6 +412,18 @@ describe('Grid UI filter', () => {
 
       // No filter operation
       expect(TDD.grid.totalItems).to.equal(8);
+    });
+
+    it('A unary condition on a new draft adds, then modifies', async () => {
+      const types: string[] = [];
+      TDD.grid.addEventListener('filtering', (e) => types.push(e.detail.type));
+
+      await TDD.activateFilterRow('name');
+      await TDD.changeFilterCondition('empty');
+      await TDD.changeFilterCondition('notEmpty');
+
+      expect(types).to.eql(['add', 'modify']);
+      expect(TDD.grid.filterExpressions).lengthOf(1);
     });
 
     it('`filtered` is emitted after the data view is updated', async () => {
@@ -428,6 +495,18 @@ describe('Grid UI filter', () => {
       expect(TDD.grid.filterExpressions[0].searchTerm).to.equal('a');
       expect(TDD.activeChips[0].textContent?.trim()).to.equal('a');
       expect(TDD.grid.totalItems).to.equal(2);
+    });
+
+    it('A condition change after a canceled input commits the typed term', async () => {
+      TDD.grid.addEventListener('filtering', (e) => e.preventDefault(), { once: true });
+
+      await TDD.activateFilterRow('importance');
+      await TDD.filterByInput('m');
+      await TDD.changeFilterCondition('startsWith');
+
+      expect(TDD.grid.filterExpressions).lengthOf(1);
+      expect(TDD.grid.filterExpressions[0].searchTerm).to.equal('m');
+      expect(TDD.grid.totalItems).to.equal(3);
     });
 
     it('Canceling `filtering` on condition change leaves the expression untouched', async () => {

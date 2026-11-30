@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The scroll position resets whenever the applied filters change, including `clearFilter` and column changes that affect filtering, and no longer on writes that leave them unchanged.
 - **BREAKING:** The header's `state` property is removed, so header templates can no longer read the grid state through `ctx.parent.state`.
 - Headers, and their templates, re-render only when their column, sort, sort mode, resize or filter-editor state changes. Other headers no longer re-render on each pointer move of a resize.
+- The filter row re-renders only when its editor, the filters or the columns change. Sorting no longer re-renders it.
 
 ### Deprecated
 
@@ -36,6 +37,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Changing a column's `dataType`, comparer or case sensitivity did not update existing expressions that omit those options.
 - A filter condition the column's data type does not offer broke the data pipeline and the filter row. It is now kept without effect, with a console warning.
 - With remote data hooks, `sorted` and `filtered` could fire with a stale `dataView` when a newer sort or filter started before their result arrived. They now wait for the latest result.
+- Picking a unary condition (`empty`, `true`, ...) in the filter row before typing a term fired `filtering` with `type: 'modify'`, although it adds a filter. It now fires `'add'`.
+- After `filtering` was canceled while typing, the filter row dropped the typed term, so a later condition change committed a filter without it. A canceled edit now stays in the editor and goes into the next commit.
+- The filter row's editor stayed open on a column that was hidden, removed or made non-filterable. It now closes.
+- Picking a unary condition after clearing the filter row's input stored the cleared term with it.
+- Removing a filter chip other than the edited one left focus on nothing. Focus now returns to the input.
 
 ## [0.12.0] - 2026-11-16
 

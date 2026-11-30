@@ -119,6 +119,7 @@ Sorting expressions are never unresolved. A sort reads values straight from the 
 | `filter(exprs, 'append')` | Adds the expressions after the column's existing ones. Returns the new entries. |
 | `clear('sort' \| 'filter', key?)` | Removes one column's expressions, or all. |
 | `modify(entry, expr)` | Replaces one stored filter expression. Its column stays the same. |
+| `save(expr, entry?)` | `modify` while `entry` is stored, else adds `expr`. Returns the entry holding it. |
 | `remove(entry)` | Removes one stored filter expression. |
 
 `direction: 'none'` removes the column's sort, in both modes.
@@ -151,7 +152,7 @@ model.remove(entry);
 
 An entry is stable: the same object across every write until it is removed. An entry that is no longer stored is ignored by `modify` and `remove`.
 
-The filter row edits a draft linked to its entry. The draft holds the operation; committing stores a copy with the condition's name, and the draft then follows the stored entry. The filter row shows only resolved entries.
+The filter editor edits a draft linked to its entry and commits it with `save`. See `filter-editor.spec.md`. The filter row shows only resolved entries.
 
 ## Change notification
 

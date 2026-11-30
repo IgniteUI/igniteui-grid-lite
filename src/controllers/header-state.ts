@@ -42,11 +42,11 @@ export const IDLE_HEADER: HeaderValues<any> = Object.freeze({
 
 /** Binds the header actions to the grid's controllers. */
 export function headerActions<T extends object>(state: StateController<T>): HeaderActions<T> {
-  const { sorting, filtering, resizing } = state;
+  const { sorting, filterEditor, resizing } = state;
 
   return {
     sort: (column) => sorting.sortFromHeaderClick(column),
-    editFilter: (column) => filtering.setActiveColumn(column),
+    editFilter: (column) => filterEditor.move(column?.field),
     resizeStart: (header) => resizing.start(header),
     resize: (column, width, offset) => resizing.resize(column, width, offset),
     resizeStop: () => resizing.stop(),
