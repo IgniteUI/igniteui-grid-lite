@@ -67,7 +67,7 @@ import 'igniteui-grid-lite';
 </igc-grid-lite>
 ```
 
-3. For a complete example, check out the [demo application](./demo).
+3. For a complete example, check out the [overview demo](./demo/overview.ts).
 
 ## Usage
 

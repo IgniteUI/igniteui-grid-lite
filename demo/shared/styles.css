@@ -1,0 +1,38 @@
+@import url('https://fonts.googleapis.com/css2?family=Titillium+Web:wght@300;400;600;700&display=swap');
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--ig-surface-300);
+  color: var(--ig-surface-300-contrast);
+  font-family: var(--ig-font-family);
+  overflow: hidden;
+}
+
+/* Grid on the left, panel on the right. */
+.split {
+  display: flex;
+  gap: 1rem;
+}
+
+.split > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.split > aside {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  width: 24rem;
+  min-height: 0;
+  overflow: auto;
+}
+
+.split > aside > demo-event-log {
+  flex: 1;
+}

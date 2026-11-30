@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Columns · Grid Lite demos</title>
+  <link rel="stylesheet" href="./shared/styles.css" />
+  <style>
+    .stack {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .stack > igc-grid-lite {
+      flex: 1;
+      min-height: 0;
+    }
+
+    .editors {
+      --ig-size: 1;
+    }
+
+    .editors fieldset {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.5rem;
+      border: 1px solid var(--ig-gray-300);
+      border-radius: 4px;
+    }
+
+    .editors legend {
+      display: flex;
+      align-items: center;
+      gap: 0.25rem;
+    }
+  </style>
+</head>
+<body class="ig-typography">
+  <script type="module" src="./columns.ts"></script>
+</body>
+</html>
