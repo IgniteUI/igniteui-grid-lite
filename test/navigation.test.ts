@@ -1,6 +1,7 @@
 import { elementUpdated, expect, fixture, fixtureCleanup, html, nextFrame } from '@open-wc/testing';
 import { IgcVirtualScrollComponent } from 'igniteui-webcomponents';
 import type { TemplateResult } from 'lit';
+import sinon from 'sinon';
 import type { IgcGridLiteColumn } from '../src/components/column.js';
 import { IgcGridLite } from '../src/components/grid.js';
 import { GRID_TAG } from '../src/internal/tags.js';
@@ -99,16 +100,33 @@ describe('Grid navigation', () => {
       expect(activeCell(second)).to.eql({ row: 2, column: 'name' });
     });
 
-    it('Nullish active node falls back to the initial position', async () => {
+    it('A reconnected grid keeps its active cell', async () => {
       const [grid] = await setup(gridTemplate());
+      const parent = grid.parentElement!;
 
-      await grid.navigateTo(2, { column: 'city', activate: true });
+      await grid.navigateTo(1, { column: 'name', activate: true });
+      grid.remove();
+      parent.append(grid);
+      await bodyOf(grid).layoutComplete;
 
-      // @ts-expect-error - private member access
-      grid._stateController.active = null;
       await press(grid, 'ArrowDown');
 
-      expect(activeCell(grid)).to.eql({ row: 1, column: 'id' });
+      expect(activeCell(grid)).to.eql({ row: 2, column: 'name' });
+    });
+  });
+
+  describe('Grid updates', () => {
+    it('Activation does not update the grid', async () => {
+      const [grid] = await setup(gridTemplate());
+      const render = sinon.spy(grid as any, 'render');
+
+      await grid.navigateTo(1, { column: 'name', activate: true });
+      await press(grid, 'ArrowDown');
+      grid.rows[0].cells[0].dispatchEvent(new Event('click', { bubbles: true, composed: true }));
+      await elementUpdated(grid);
+
+      expect(activeCell(grid)).to.eql({ row: 0, column: 'id' });
+      expect(render.callCount).to.equal(0);
     });
   });
 
@@ -172,17 +190,18 @@ describe('Grid navigation', () => {
   });
 
   describe('Empty grid', () => {
-    it('Navigation is a no-op without columns and rows', async () => {
+    it('Keys do nothing without columns and rows', async () => {
       const [grid] = await setup(html`<igc-grid-lite style="height: 300px"></igc-grid-lite>`);
+      const event = new KeyboardEvent('keydown', {
+        key: 'ArrowDown',
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+      });
 
-      const navigate = () => {
-        // @ts-expect-error - private member access
-        grid._stateController.navigation.navigate(
-          new KeyboardEvent('keydown', { key: 'ArrowDown' })
-        );
-      };
+      bodyOf(grid).dispatchEvent(event);
 
-      expect(navigate).to.not.throw();
+      expect(event.defaultPrevented).to.be.false;
       expect(activeCell(grid)).to.be.undefined;
     });
   });

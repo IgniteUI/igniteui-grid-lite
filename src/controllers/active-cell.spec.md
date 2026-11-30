@@ -1,0 +1,52 @@
+# ActiveCell
+
+`ActiveCell` holds the grid's **active cell**: the cell keys move from, which shows as active and takes focus.
+
+It touches no element. It reads columns from `GridModel` and the row count from the grid, and does its DOM work through `GridDOMController`.
+
+```mermaid
+flowchart LR
+  grid["Grid<br/>click, keydown, navigateTo"] -->|plain values| cell[ActiveCell]
+  cell -->|nextCell| rules["Movement rules<br/>pure"]
+  cell -->|scroll, focus, row marks| dom[GridDOMController]
+  dom --> rows["Rendered rows"]
+  renderer["Row renderer"] -->|columnAt| cell
+```
+
+How it works:
+
+1. **The grid turns events into plain values.** A click becomes a cell, a keydown a key name. Keys from templated content stay there.
+2. **`ActiveCell` sets the node and marks the rendered rows** it leaves and enters. Rows rendered later read `columnAt` through the renderer.
+3. **Clicks and keys focus the cell. `navigateTo` only scrolls.**
+
+## Movement rules
+
+`nextCell(from, key, area)` is pure. `area` holds the visible column keys and the row count.
+
+- **ArrowUp, ArrowDown, Home, End**: change the row, clamped to the rows.
+- **ArrowLeft, ArrowRight**: change the column, clamped at the visible ends.
+- **A hidden or missing column** lands on the first visible one, for every key.
+- **A row past the end** comes back in range.
+- **Nothing active**: keys act from row 0, first visible column. ArrowDown lands on row 1.
+- **Other keys, or no visible columns or rows**: no move. The grid doesn't prevent the key's default.
+
+## Actions
+
+- `click(node)`: activates and focuses the cell. Focusable templated content keeps the focus.
+- `press(key)`: moves by the rules, scrolls, then focuses once the row is rendered. A newer move cancels the focus. Returns whether it moved.
+- `navigateTo(row, { column, activate })`: scrolls to the row, then the cell. Activation without a column keeps the active one, else the first visible.
+- `columnAt(row)`: the active column on that row. Undefined on every other row.
+
+## Design decisions
+
+- **Movement rules are a pure function, not a port.** The DOM side has one real adapter. Each rule is a unit test without a grid.
+- **Rows get the column, not the node.** Only the active row receives one.
+- **Two routes into rows, one source.** A grid update doesn't make the virtualizer re-render its rows, so `markActive` writes to rendered rows. The renderer covers rows rendered later. It binds with `live`: a recycled row must not keep a value the DOM layer wrote.
+- **No grid update on activation.** Nothing in the grid's own render reads the active cell.
+- **No reset on disconnect.** A grid moved in the page keeps its active cell, as it keeps its sort and filters.
+- **The first key acts from row 0.** ArrowDown with nothing active lands on row 1.
+
+## Tests
+
+- `test/active-cell.test.ts`: the movement rules.
+- `test/navigation.test.ts`, `test/activation.test.ts`, `test/roving-focus.test.ts`: through the grid.

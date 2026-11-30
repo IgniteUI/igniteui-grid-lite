@@ -5,7 +5,7 @@ import { addA11y, headerRowsFor } from '../internal/a11y.js';
 import { registerComponent } from '../internal/register.js';
 import { addStates } from '../internal/states.js';
 import { GRID_ROW_TAG } from '../internal/tags.js';
-import type { ActiveNode, ColumnConfiguration } from '../internal/types.js';
+import type { ColumnConfiguration, Keys } from '../internal/types.js';
 import { resolveFieldValue, visibleColumns } from '../internal/utils.js';
 import { styles } from '../styles/body-row/body-row.css.js';
 import IgcGridLiteCell from './cell.js';
@@ -41,8 +41,9 @@ export default class IgcGridLiteRow<T extends object> extends LitElement {
   @property({ attribute: false })
   public columns: Array<ColumnConfiguration<T>> = [];
 
+  /** Set on the active row only. */
   @property({ attribute: false })
-  public activeNode?: ActiveNode<T>;
+  public activeColumn?: Keys<T>;
 
   @property({ attribute: false })
   public index = -1;
@@ -71,11 +72,10 @@ export default class IgcGridLiteRow<T extends object> extends LitElement {
   protected override updated(): void {
     // The active row paints above its neighbors so that the focus outline is not
     // clipped. Set after commit: the first render writes the full style attribute.
-    this.style.zIndex = this.activeNode?.row === this.index ? ACTIVE_ROW_Z_INDEX : '';
+    this.style.zIndex = this.activeColumn === undefined ? '' : ACTIVE_ROW_Z_INDEX;
   }
 
   protected override render() {
-    const { column: key, row: index } = this.activeNode ?? {};
     const data = this.data ?? ({} as T);
 
     const columns = visibleColumns(this.columns);
@@ -89,7 +89,7 @@ export default class IgcGridLiteRow<T extends object> extends LitElement {
             part="cell"
             ._colIndex=${colIndex + 1}
             .adoptRootStyles=${this.adoptRootStyles}
-            .active=${key === column.field && index === this.index}
+            .active=${this.activeColumn === column.field}
             .column=${column}
             .cellTemplate=${column.cellTemplate}
             .row=${this}

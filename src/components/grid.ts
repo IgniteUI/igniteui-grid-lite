@@ -7,14 +7,14 @@ import {
 import { html, nothing, type PropertyValues } from 'lit';
 import { eventOptions, property, state } from 'lit/decorators.js';
 import { cache } from 'lit/directives/cache.js';
+import { live } from 'lit/directives/live.js';
 import { styleMap } from 'lit/directives/style-map.js';
 import { createDomController } from '../controllers/dom.js';
 import { HeaderStateProvider, headerActions } from '../controllers/header-state.js';
-import { activeNodeFor } from '../controllers/navigation.js';
 import { DataPipeline } from '../controllers/pipeline.js';
 import { createStateController } from '../controllers/state.js';
 import { addA11y, headerRowsFor } from '../internal/a11y.js';
-import { DEFAULT_SORT_MODE, FOCUS_WITHIN, NO_SCROLL } from '../internal/constants.js';
+import { DEFAULT_SORT_MODE } from '../internal/constants.js';
 import { COLUMN_UPDATE_CONTEXT } from '../internal/context.js';
 import { getElementFromEventPath } from '../internal/element-from-event-path.js';
 import { EventEmitterBase } from '../internal/mixins/event-emitter.js';
@@ -477,7 +477,7 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
     const options =
       typeof columnOrOptions === 'object' ? columnOrOptions : { column: columnOrOptions, activate };
 
-    await this._stateController.navigation.navigateTo(row, options);
+    await this._stateController.activeCell.navigateTo(row, options);
   }
 
   /**
@@ -496,20 +496,19 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
       return;
     }
 
-    this._stateController.active = { column: target.column.field, row: target.row.index };
-
-    // Focus announces the cell. Focusable templated content keeps the focus.
-    if (!target.matches(FOCUS_WITHIN)) {
-      target.focus(NO_SCROLL);
-    }
+    this._stateController.activeCell.click({ column: target.column.field, row: target.row.index });
   }
 
   protected _bodyKeydownHandler(event: KeyboardEvent): void {
     const [origin] = event.composedPath();
 
     // Only keys from the body or a cell navigate. Templated content keeps its keys.
-    if (origin === event.currentTarget || origin instanceof IgcGridLiteCell) {
-      this._stateController.navigation.navigate(event);
+    if (origin !== event.currentTarget && !(origin instanceof IgcGridLiteCell)) {
+      return;
+    }
+
+    if (this._stateController.activeCell.press(event.key)) {
+      event.preventDefault();
     }
   }
 
@@ -517,7 +516,8 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
   protected _renderRow!: VirtualScrollItemTemplate<T>;
 
   private _createRowRenderer(columns: ColumnConfiguration<T>[]): VirtualScrollItemTemplate<T> {
-    // Reads the active node live: activation must not rebuild the renderer.
+    // Reads the active cell on each call: activation must not rebuild the renderer.
+    // `live`: the DOM layer also writes `activeColumn`. A recycled row must not keep it.
     return ({ value, index, isLast }) => html`
       <igc-grid-lite-row
         part="row"
@@ -526,7 +526,7 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
         .adoptRootStyles=${this.adoptRootStyles}
         .index=${index}
         .last=${isLast}
-        .activeNode=${activeNodeFor(this._stateController.active, index)}
+        .activeColumn=${live(this._stateController.activeCell.columnAt(index))}
         .data=${value}
         .columns=${columns}
       ></igc-grid-lite-row>

@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **BREAKING:** The header's `state` property is removed, so header templates can no longer read the grid state through `ctx.parent.state`.
 - Headers, and their templates, re-render only when their column, sort, sort mode, resize or filter-editor state changes. Other headers no longer re-render on each pointer move of a resize.
 - The filter row re-renders only when its editor, the filters or the columns change. Sorting no longer re-renders it.
+- Moving the active cell updates only the rows it leaves and enters, not the whole grid.
+- A grid removed from the page and added back keeps its active cell.
 
 ### Deprecated
 
