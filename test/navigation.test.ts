@@ -1,8 +1,10 @@
 import { elementUpdated, expect, fixture, fixtureCleanup, html, nextFrame } from '@open-wc/testing';
 import { IgcVirtualScrollComponent } from 'igniteui-webcomponents';
 import type { TemplateResult } from 'lit';
+import sinon from 'sinon';
+import type { IgcGridLiteColumn } from '../src/components/column.js';
 import { IgcGridLite } from '../src/components/grid.js';
-import { GRID_TAG } from '../src/internal/tags.js';
+import { GRID_COLUMN_TAG, GRID_TAG } from '../src/internal/tags.js';
 
 interface Item {
   id: number;
@@ -50,10 +52,24 @@ async function setup(...templates: TemplateResult[]): Promise<IgcGridLite<Item>[
   return grids;
 }
 
-async function press(grid: IgcGridLite<Item>, key: string): Promise<void> {
-  bodyOf(grid).dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, composed: true }));
+async function press(grid: IgcGridLite<Item>, key: string): Promise<KeyboardEvent> {
+  const event = new KeyboardEvent('keydown', {
+    key,
+    bubbles: true,
+    composed: true,
+    cancelable: true,
+  });
+
+  bodyOf(grid).dispatchEvent(event);
   await Promise.all([elementUpdated(grid), nextFrame()]);
   await nextFrame();
+
+  return event;
+}
+
+function columnOf(grid: IgcGridLite<Item>, field: keyof Item): IgcGridLiteColumn {
+  const columns = grid.querySelectorAll<IgcGridLiteColumn>(GRID_COLUMN_TAG);
+  return Array.from(columns).find((column) => column.field === field)!;
 }
 
 /** The active cell of a grid as a plain node, or undefined when nothing is active. */
@@ -98,16 +114,33 @@ describe('Grid navigation', () => {
       expect(activeCell(second)).to.eql({ row: 2, column: 'name' });
     });
 
-    it('Nullish active node falls back to the initial position', async () => {
+    it('A reconnected grid keeps its active cell', async () => {
       const [grid] = await setup(gridTemplate());
+      const parent = grid.parentElement!;
 
-      await grid.navigateTo(2, { column: 'city', activate: true });
+      await grid.navigateTo(1, { column: 'name', activate: true });
+      grid.remove();
+      parent.append(grid);
+      await bodyOf(grid).layoutComplete;
 
-      // @ts-expect-error - private member access
-      grid._stateController.active = null;
       await press(grid, 'ArrowDown');
 
-      expect(activeCell(grid)).to.eql({ row: 1, column: 'id' });
+      expect(activeCell(grid)).to.eql({ row: 2, column: 'name' });
+    });
+  });
+
+  describe('Grid updates', () => {
+    it('Activation does not update the grid', async () => {
+      const [grid] = await setup(gridTemplate());
+      const render = sinon.spy(grid as any, 'render');
+
+      await grid.navigateTo(1, { column: 'name', activate: true });
+      await press(grid, 'ArrowDown');
+      grid.rows[0].cells[0].click();
+      await elementUpdated(grid);
+
+      expect(activeCell(grid)).to.eql({ row: 0, column: 'id' });
+      expect(render.callCount).to.equal(0);
     });
   });
 
@@ -127,6 +160,32 @@ describe('Grid navigation', () => {
       await grid.navigateTo(2, { activate: true });
 
       expect(activeCell(grid)).to.eql({ row: 2, column: 'city' });
+    });
+
+    it('Activation without a column leaves a hidden active column', async () => {
+      const [grid] = await setup(gridTemplate());
+
+      await grid.navigateTo(0, { column: 'name', activate: true });
+      columnOf(grid, 'name').hidden = true;
+      await elementUpdated(grid);
+
+      await grid.navigateTo(2, { activate: true });
+
+      expect(activeCell(grid)).to.eql({ row: 2, column: 'id' });
+    });
+  });
+
+  describe('Fewer rows', () => {
+    it('ArrowRight past the last row lands on the last row', async () => {
+      const [grid] = await setup(gridTemplate());
+
+      await grid.navigateTo(3, { column: 'id', activate: true });
+      grid.data = data.slice(0, 2);
+      await bodyOf(grid).layoutComplete;
+
+      await press(grid, 'ArrowRight');
+
+      expect(activeCell(grid)).to.eql({ row: 1, column: 'name' });
     });
   });
 
@@ -149,6 +208,18 @@ describe('Grid navigation', () => {
       expect(activeCell(grid)).to.eql({ row: 0, column: 'id' });
     });
 
+    it('ArrowDown from a hidden active column lands on the first visible one', async () => {
+      const [grid] = await setup(gridTemplate());
+
+      await grid.navigateTo(0, { column: 'name', activate: true });
+      columnOf(grid, 'name').hidden = true;
+      await elementUpdated(grid);
+
+      await press(grid, 'ArrowDown');
+
+      expect(activeCell(grid)).to.eql({ row: 1, column: 'id' });
+    });
+
     it('Initial position is the first visible column', async () => {
       const [grid] = await setup(gridTemplate(['id']));
 
@@ -159,17 +230,11 @@ describe('Grid navigation', () => {
   });
 
   describe('Empty grid', () => {
-    it('Navigation is a no-op without columns and rows', async () => {
+    it('Keys do nothing without columns and rows', async () => {
       const [grid] = await setup(html`<igc-grid-lite style="height: 300px"></igc-grid-lite>`);
+      const event = await press(grid, 'ArrowDown');
 
-      const navigate = () => {
-        // @ts-expect-error - private member access
-        grid._stateController.navigation.navigate(
-          new KeyboardEvent('keydown', { key: 'ArrowDown' })
-        );
-      };
-
-      expect(navigate).to.not.throw();
+      expect(event.defaultPrevented).to.be.false;
       expect(activeCell(grid)).to.be.undefined;
     });
   });

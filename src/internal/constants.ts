@@ -1,8 +1,7 @@
 import type { IgcVirtualScrollComponentEventMap } from 'igniteui-webcomponents';
-import type { ActiveNode, ColumnConfiguration, GridLiteSortingOptions } from './types.js';
+import type { ColumnConfiguration, GridLiteSortingOptions } from './types.js';
 
 const columnKey = Symbol();
-const NON_EXISTING_COLUMN = Symbol();
 
 export const SORT_ICON_ASCENDING = 'arrow-upward' as const;
 export const SORT_ICON_DESCENDING = 'arrow-downward' as const;
@@ -20,10 +19,6 @@ export const NO_SCROLL: FocusOptions = { preventScroll: true };
 export const SCROLL_STATE_CHANGE =
   'igcStateChange' satisfies keyof IgcVirtualScrollComponentEventMap;
 
-export const SENTINEL_NODE: Readonly<ActiveNode<any>> = Object.freeze({
-  column: NON_EXISTING_COLUMN,
-  row: -1,
-});
 export const DEFAULT_COLUMN_CONFIG = Object.freeze<ColumnConfiguration<any>>({
   field: columnKey,
   dataType: 'string',

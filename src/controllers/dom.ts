@@ -3,15 +3,21 @@ import type { ReactiveController } from 'lit';
 import type { StyleInfo } from 'lit/directives/style-map.js';
 import type IgcGridLiteRow from '../components/row.js';
 import { addBodyFocus } from '../internal/body-focus.js';
-import { SCROLL_STATE_CHANGE } from '../internal/constants.js';
+import { FOCUS_WITHIN, NO_SCROLL, SCROLL_STATE_CHANGE } from '../internal/constants.js';
 import { registerGridIcons } from '../internal/icon-registry.js';
 import { GRID_ROW_TAG } from '../internal/tags.js';
-import type { ColumnConfiguration, GridHost } from '../internal/types.js';
+import type { ActiveNode, ColumnConfiguration, GridHost, Keys } from '../internal/types.js';
 import { applyColumnWidths } from '../internal/utils.js';
 
 const SCROLLBAR_OFFSET_VAR = '--scrollbar-offset';
 
-/** Grid DOM access: render root queries, column track sizes, scrollbar offset, body focus. */
+/** Minimal scroll that shows the target. */
+const SCROLL_NEAREST: ScrollIntoViewOptions = { block: 'nearest' };
+
+/**
+ * Grid DOM access: render root queries, column track sizes, scrollbar offset, body focus,
+ * and the active cell's scroll, focus and row marks.
+ */
 class GridDOMController<T extends object> implements ReactiveController {
   protected readonly _host: GridHost<T>;
 
@@ -109,6 +115,52 @@ class GridDOMController<T extends object> implements ReactiveController {
   /** Scrolls the data area back to the top. */
   public resetScrollPosition(): void {
     this.virtualizer?.scrollTo({ top: 0 });
+  }
+
+  public async scrollToRow(index: number): Promise<void> {
+    await this.virtualizer?.scrollToIndex(index, SCROLL_NEAREST);
+  }
+
+  public scrollToCell(node: ActiveNode<T>): void {
+    this.#cell(node)?.scrollIntoView(SCROLL_NEAREST);
+  }
+
+  /** Resolves once the row is rendered and updated, or layout settled without it. */
+  public async whenRendered(index: number): Promise<void> {
+    let row = this.#row(index);
+
+    if (!row) {
+      await this.virtualizer?.layoutComplete;
+      row = this.#row(index);
+    }
+
+    await row?.updateComplete;
+  }
+
+  /** Focus announces the cell. Focusable templated content keeps the focus. */
+  public focusCell(node: ActiveNode<T>): void {
+    const cell = this.#cell(node);
+
+    if (cell && !cell.matches(FOCUS_WITHIN)) {
+      cell.focus(NO_SCROLL);
+    }
+  }
+
+  /** Writes to the rendered row, if any: a grid update doesn't re-render rows. */
+  public markActive(index: number, column: Keys<T> | undefined): void {
+    const row = this.#row(index);
+
+    if (row) {
+      row.activeColumn = column;
+    }
+  }
+
+  #row(index: number): IgcGridLiteRow<T> | undefined {
+    return this.rows.find((row) => row.index === index);
+  }
+
+  #cell(node: ActiveNode<T>) {
+    return this.#row(node.row)?.cells.find((cell) => cell.column.field === node.column);
   }
 
   /** Re-derives the column track sizes. Column configs are immutable: same array, same sizes. */

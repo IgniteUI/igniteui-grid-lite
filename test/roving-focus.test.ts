@@ -193,6 +193,38 @@ describe('Roving focus', () => {
     expectSame(focusedElement(), activeCellOf(grid), 'navigation should continue');
   });
 
+  it('A click during a key move keeps the focus', async () => {
+    const grid = await setup();
+    const body = bodyOf(grid);
+
+    body.focus();
+    body.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, composed: true })
+    );
+    grid.rows[3].cells[1].click();
+    await settle(grid);
+
+    expectSame(focusedElement(), grid.rows[3].cells[1], 'the clicked cell keeps the focus');
+  });
+
+  it('navigateTo cancels a pending key move', async () => {
+    const grid = await setup();
+    const body = bodyOf(grid);
+
+    body.focus();
+    body.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, composed: true })
+    );
+    await grid.navigateTo(12);
+    await settle(grid);
+
+    const row = grid.rows.find((each) => each.index === 12)!;
+    const { top, bottom } = body.getBoundingClientRect();
+    const rect = row.getBoundingClientRect();
+
+    expect(rect.top >= top && rect.bottom <= bottom, 'row 12 stays in view').to.be.true;
+  });
+
   it('Scrolling does not steal focus from outside the grid', async () => {
     const grid = await setup();
     const body = bodyOf(grid);
