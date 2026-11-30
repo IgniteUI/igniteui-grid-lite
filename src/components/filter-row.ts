@@ -165,6 +165,19 @@ export default class IgcFilterRow<T extends object> extends LitElement {
     this._adoptedStylesController.shouldAdoptStyles(this._shouldAdoptStyles);
   }
 
+  protected override willUpdate(): void {
+    // The open column was hidden, removed or made non-filterable.
+    if (this.active && !this.#canFilter(this.column.field)) {
+      this.active = false;
+    }
+  }
+
+  #canFilter(field: Keys<T>): boolean {
+    return visibleColumns(this.state.columns).some(
+      (column) => column.field === field && column.filterable
+    );
+  }
+
   protected override update(props: PropertyValues<this>): void {
     if (props.has('adoptRootStyles')) {
       this._adoptedStylesController.shouldAdoptStyles(this._shouldAdoptStyles);

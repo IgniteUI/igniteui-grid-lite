@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With remote data hooks, `sorted` and `filtered` could fire with a stale `dataView` when a newer sort or filter started before their result arrived. They now wait for the latest result.
 - Picking a unary condition (`empty`, `true`, ...) in the filter row before typing a term fired `filtering` with `type: 'modify'`, although it adds a filter. It now fires `'add'`.
 - After `filtering` was canceled while typing, the filter row dropped the typed term, so a later condition change committed a filter without it. A canceled edit now stays in the editor and goes into the next commit.
+- The filter row's editor stayed open on a column that was hidden, removed or made non-filterable. It now closes.
 
 ## [0.12.0] - 2026-11-16
 

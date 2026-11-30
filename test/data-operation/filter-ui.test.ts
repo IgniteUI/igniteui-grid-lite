@@ -1,5 +1,6 @@
 import { expect, nextFrame, waitUntil } from '@open-wc/testing';
 import sinon from 'sinon';
+import { GRID_COLUMN_TAG } from '../../src/internal/tags.js';
 import type { Keys } from '../../src/internal/types.js';
 import { NumberOperands } from '../../src/operations/filter/operands/number.js';
 import { StringOperands } from '../../src/operations/filter/operands/string.js';
@@ -41,6 +42,12 @@ class FilterFixture<T extends object> extends GridTestFixture<T> {
 
   public async closeFilterRow() {
     this.filterRow.close();
+    await this.waitForUpdate();
+  }
+
+  public async removeColumn(key: Keys<T>) {
+    const columns = Array.from(this.grid.querySelectorAll(GRID_COLUMN_TAG));
+    columns.find((column) => column.field === key)?.remove();
     await this.waitForUpdate();
   }
 
@@ -168,6 +175,21 @@ describe('Grid UI filter', () => {
       TDD.assertDoesNotHaveHeaderFilterStyle('name');
       TDD.assertHasHeaderFilterStyle('id');
     });
+
+    const unfilterable: [string, () => Promise<unknown>][] = [
+      ['hidden', () => TDD.updateColumns({ field: 'name', hidden: true })],
+      ['made non-filterable', () => TDD.updateColumns({ field: 'name', filterable: false })],
+      ['removed', () => TDD.removeColumn('name')],
+    ];
+
+    for (const [change, apply] of unfilterable) {
+      it(`Closes the editor when its column is ${change}`, async () => {
+        await TDD.activateFilterRow('name');
+        await apply();
+
+        TDD.assertInactiveFilterRowState();
+      });
+    }
 
     it('Does not change header style when clicking on a non-filterable column', async () => {
       await TDD.updateColumns({ field: 'active', filterable: false });
