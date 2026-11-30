@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Column changes that leave sorting and filtering unaffected (width, visibility, header, templates), and setting the same expressions again, no longer re-run the data pipeline or the remote data hooks.
 - Filters created in the filter row store their condition by name (`'contains'`) and follow the column's `filteringCaseSensitive`, like filters set through the API.
 - The scroll position resets whenever the applied filters change, including `clearFilter` and column changes that affect filtering, and no longer on writes that leave them unchanged.
+- Resizing a column re-renders only its header, not every header on each pointer move. Headers re-render only when their column, sort, sort mode, resize or filter-editor state changes.
 
 ### Deprecated
 
