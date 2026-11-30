@@ -3,13 +3,12 @@ import { GridModel } from '../../src/controllers/model.js';
 import type { ColumnConfiguration, DataType, Keys } from '../../src/internal/types.js';
 import { resolveFieldValue } from '../../src/internal/utils.js';
 import type { FilterExpression, OperandKeys } from '../../src/operations/filter/types.js';
-import FilterDataOperation from '../../src/operations/filter.js';
+import { filterRecords } from '../../src/operations/filter.js';
 import data from '../utils/test-data.js';
 
 /** Runs the filter operation on the query a grid model derives. */
 class TDDFilterState<T extends object> {
   #result: T[] = [];
-  #operation: FilterDataOperation<T> = new FilterDataOperation();
   #model = new GridModel<T>(() => {});
 
   constructor(protected data: T[]) {}
@@ -60,7 +59,7 @@ class TDDFilterState<T extends object> {
   }
 
   public run() {
-    this.#result = this.#operation.apply(structuredClone(this.data), this.#model.query.filtering);
+    this.#result = filterRecords(structuredClone(this.data), this.#model.query.filtering);
   }
 }
 

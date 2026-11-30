@@ -1,12 +1,9 @@
 import type { GridHost } from '../internal/types.js';
-import FilterDataOperation from '../operations/filter.js';
-import SortDataOperation from '../operations/sort.js';
+import { filterRecords } from '../operations/filter.js';
+import { sortRecords } from '../operations/sort.js';
 import type { Query } from './model.js';
 
 class DataOperationsController<T extends object> {
-  protected sorting = new SortDataOperation<T>();
-  protected filtering = new FilterDataOperation<T>();
-
   constructor(protected host: GridHost<T>) {}
 
   public async apply(data: T[], query: Query<T>) {
@@ -15,11 +12,11 @@ class DataOperationsController<T extends object> {
 
     const filtered = filter
       ? await filter({ data, grid: this.host, type: 'filter' })
-      : this.filtering.apply(data, query.filtering);
+      : filterRecords(data, query.filtering);
 
     return sort
       ? await sort({ data: filtered, grid: this.host, type: 'sort' })
-      : this.sorting.apply(filtered, query.sorting);
+      : sortRecords(filtered, query.sorting);
   }
 }
 

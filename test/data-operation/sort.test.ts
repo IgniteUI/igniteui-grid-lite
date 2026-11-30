@@ -2,13 +2,12 @@ import { expect } from '@open-wc/testing';
 import { GridModel } from '../../src/controllers/model.js';
 import type { Keys } from '../../src/internal/types.js';
 import type { SortingExpression } from '../../src/operations/sort/types.js';
-import SortDataOperation from '../../src/operations/sort.js';
+import { sortRecords } from '../../src/operations/sort.js';
 import data, { importanceComparer } from '../utils/test-data.js';
 
 /** Runs the sort operation on the query a grid model derives. */
 class TDDSortState<T extends object> {
   #result: T[] = [];
-  #operation: SortDataOperation<T> = new SortDataOperation();
   #model = new GridModel<T>(() => {});
 
   constructor(protected data: T[]) {}
@@ -30,7 +29,7 @@ class TDDSortState<T extends object> {
   }
 
   public run() {
-    this.#result = this.#operation.apply(structuredClone(this.data), this.#model.query.sorting);
+    this.#result = sortRecords(structuredClone(this.data), this.#model.query.sorting);
   }
 
   /** States the whole expression: omitted options reset to the defaults. */
