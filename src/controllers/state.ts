@@ -19,7 +19,6 @@ class StateController<T extends object> {
   public readonly model: GridModel<T>;
 
   public readonly sorting: SortController<T>;
-  public readonly filtering: FilterController<T>;
   public readonly filterEditor: FilterEditor<T>;
   public readonly navigation: NavigationController<T>;
   public readonly resizing: ResizeController<T>;
@@ -40,18 +39,14 @@ class StateController<T extends object> {
 
   constructor(host: GridHost<T>, dom: GridDOMController<T>) {
     this.host = host;
-    this.model = new GridModel<T>(() => this.#modelChanged());
+    // The pipeline skips an unchanged query.
+    this.model = new GridModel<T>(() => host.requestUpdate());
 
     this.sorting = new SortController(this);
-    this.filtering = new FilterController(this);
-    this.filterEditor = new FilterEditor(this.model, this.filtering, () => host.requestUpdate());
+    const filtering = new FilterController(this);
+    this.filterEditor = new FilterEditor(this.model, filtering, () => host.requestUpdate());
     this.navigation = new NavigationController(this, dom);
     this.resizing = new ResizeController(this, dom);
-  }
-
-  /** Re-renders the grid. The pipeline skips an unchanged query. */
-  #modelChanged(): void {
-    this.host.requestUpdate();
   }
 }
 

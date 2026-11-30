@@ -8,7 +8,7 @@ import {
 } from '../src/controllers/filter-editor.js';
 import { type FilterEntry, GridModel } from '../src/controllers/model.js';
 import type { Keys } from '../src/internal/types.js';
-import type { FilterExpression, FilterOperation } from '../src/operations/filter/types.js';
+import type { FilterExpression } from '../src/operations/filter/types.js';
 
 type Item = { id: number; name: string; active: boolean };
 
@@ -19,7 +19,7 @@ class StandInWriter implements FilterWriter<Item> {
 
   constructor(private readonly model: GridModel<Item>) {}
 
-  /** The next write does nothing, like a canceled `filtering`. */
+  /** Cancels the next write. */
   public cancel(): void {
     this.#cancelNext = true;
   }
@@ -29,16 +29,7 @@ class StandInWriter implements FilterWriter<Item> {
     type: FilterEventType,
     entry?: FilterEntry<Item>
   ): FilterEntry<Item> | undefined {
-    if (!this.#proceed(type)) {
-      return undefined;
-    }
-
-    if (entry && this.model.has(entry)) {
-      this.model.modify(entry, expression);
-      return entry;
-    }
-
-    return this.model.filter([expression], 'append')[0];
+    return this.#proceed(type) ? this.model.save(expression, entry) : undefined;
   }
 
   public removeExpression(entry: FilterEntry<Item>): void {
@@ -80,21 +71,21 @@ function setup() {
 
 type Context = ReturnType<typeof setup>;
 
-// Plain values only: a failing assertion on an object holding an operation stalls the runner.
+// Plain values only: failing asserts on operations stall the runner.
 
 function openColumn(editor: FilterEditor<Item>): Keys<Item> | undefined {
   return editor.state.open?.column.field;
 }
 
 function conditionOf(editor: FilterEditor<Item>): string | undefined {
-  return (editor.state.open?.draft.condition as FilterOperation<unknown> | undefined)?.name;
+  return editor.state.open?.draft.condition.name;
 }
 
 function edits(editor: FilterEditor<Item>, entry?: FilterEntry<Item>): boolean {
   return editor.state.open?.entry === entry;
 }
 
-function shown(editor: FilterEditor<Item>, key: Keys<Item>): ShownEntry<Item>[] {
+function shown(editor: FilterEditor<Item>, key: Keys<Item>): readonly ShownEntry<Item>[] {
   return editor.state.entries.get(key) ?? [];
 }
 
@@ -113,7 +104,7 @@ describe('FilterEditor', () => {
 
       expect(openColumn(editor)).to.equal('name');
       expect(edits(editor, undefined)).to.be.true;
-      expect(editor.state.open?.draft.searchTerm).to.be.undefined;
+      expect(editor.state.open?.text).to.equal('');
       expect(conditionOf(editor)).to.equal('contains');
       expect(onChange.calledOnce).to.be.true;
     });
@@ -126,7 +117,7 @@ describe('FilterEditor', () => {
       editor.open('name', entry);
 
       expect(edits(editor, entry)).to.be.true;
-      expect(editor.state.open?.draft.searchTerm).to.equal('a');
+      expect(editor.state.open?.text).to.equal('a');
       expect(conditionOf(editor)).to.equal('startsWith');
     });
 
@@ -196,7 +187,28 @@ describe('FilterEditor', () => {
 
       expect(writer.types).to.eql(['add', 'remove']);
       expect(model.filtering).to.be.empty;
-      expect(editor.state.open?.draft.searchTerm).to.be.undefined;
+      expect(editor.state.open?.text).to.equal('');
+    });
+
+    it('keeps the text as typed after a commit', () => {
+      const { model, editor } = setup();
+      editor.open('id');
+
+      editor.input('5.');
+
+      expect(model.filtering[0].searchTerm).to.equal(5);
+      expect(editor.state.open?.text).to.equal('5.');
+    });
+
+    it('keeps the text while it is no term', () => {
+      const { model, editor } = setup();
+      editor.open('id');
+
+      editor.input('5');
+      editor.input('-');
+
+      expect(editor.state.open?.text).to.equal('-');
+      expect(model.filtering).to.be.empty;
     });
 
     it('next starts a new draft: the next term adds', () => {
@@ -205,7 +217,7 @@ describe('FilterEditor', () => {
       editor.input('a');
 
       editor.next();
-      expect(editor.state.open?.draft.searchTerm).to.be.undefined;
+      expect(editor.state.open?.text).to.equal('');
 
       editor.input('b');
       expect(writer.types).to.eql(['add', 'add']);
@@ -246,6 +258,17 @@ describe('FilterEditor', () => {
       expect(model.filtering).lengthOf(1);
     });
 
+    it('a unary condition after a cleared input stores no term', () => {
+      const { model, editor } = setup();
+      editor.open('name');
+      editor.input('a');
+      editor.input('');
+
+      editor.condition('empty');
+
+      expect(model.filtering).to.eql([{ key: 'name', condition: 'empty' }]);
+    });
+
     it('ignores a condition the column does not offer', () => {
       const { writer, editor } = setup();
       editor.open('name');
@@ -265,7 +288,7 @@ describe('FilterEditor', () => {
       writer.cancel();
       editor.input('m');
       expect(model.filtering).to.be.empty;
-      expect(editor.state.open?.draft.searchTerm).to.equal('m');
+      expect(editor.state.open?.text).to.equal('m');
 
       editor.condition('startsWith');
       expect(model.filtering).to.eql([{ key: 'name', condition: 'startsWith', searchTerm: 'm' }]);
@@ -301,7 +324,7 @@ describe('FilterEditor', () => {
       editor.edit(second);
 
       expect(edits(editor, second)).to.be.true;
-      expect(editor.state.open?.draft.searchTerm).to.equal('b');
+      expect(editor.state.open?.text).to.equal('b');
       expect(conditionOf(editor)).to.equal('endsWith');
     });
 
@@ -328,7 +351,7 @@ describe('FilterEditor', () => {
 
       expect(model.filtering).to.be.empty;
       expect(edits(editor, undefined)).to.be.true;
-      expect(editor.state.open?.draft.searchTerm).to.be.undefined;
+      expect(editor.state.open?.text).to.equal('');
     });
 
     it('removeAll clears the open column only', () => {
@@ -423,6 +446,34 @@ describe('FilterEditor', () => {
         expect(context.editor.state.actions).to.equal(context.editor);
       });
     }
+
+    it('lists the new entries when the filters are set again to equal values', () => {
+      const { model, editor } = setup();
+      const expressions: FilterExpression<Item>[] = [
+        { key: 'name', condition: 'contains', searchTerm: 'a' },
+      ];
+      model.filter(expressions, 'replace');
+      editor.open('name');
+      const [before] = shown(editor, 'name');
+
+      model.filter(expressions, 'replace');
+      const [after] = shown(editor, 'name');
+
+      expect(after === before, 'still lists the replaced entry').to.be.false;
+      expect(model.has(after), 'lists a stored entry').to.be.true;
+    });
+
+    it('is frozen, with its session, draft and entry lists', () => {
+      const { model, editor } = setup();
+      model.filter([{ key: 'name', condition: 'contains', searchTerm: 'a' }], 'append');
+      editor.open('name');
+      const { state } = editor;
+
+      expect(Object.isFrozen(state)).to.be.true;
+      expect(Object.isFrozen(state.open)).to.be.true;
+      expect(Object.isFrozen(state.open?.draft)).to.be.true;
+      expect(Object.isFrozen(state.entries.get('name'))).to.be.true;
+    });
 
     it('lists resolved entries per column, in order', () => {
       const { model, editor } = setup();

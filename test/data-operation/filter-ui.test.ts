@@ -1,6 +1,5 @@
 import { expect, nextFrame, waitUntil } from '@open-wc/testing';
 import sinon from 'sinon';
-import { GRID_COLUMN_TAG } from '../../src/internal/tags.js';
 import type { Keys } from '../../src/internal/types.js';
 import { NumberOperands } from '../../src/operations/filter/operands/number.js';
 import { StringOperands } from '../../src/operations/filter/operands/string.js';
@@ -42,12 +41,6 @@ class FilterFixture<T extends object> extends GridTestFixture<T> {
 
   public async closeFilterRow() {
     this.filterRow.close();
-    await this.waitForUpdate();
-  }
-
-  public async removeColumn(key: Keys<T>) {
-    const columns = Array.from(this.grid.querySelectorAll(GRID_COLUMN_TAG));
-    columns.find((column) => column.field === key)?.remove();
     await this.waitForUpdate();
   }
 
@@ -180,7 +173,21 @@ describe('Grid UI filter', () => {
       await TDD.activateFilterRow('name');
 
       const focused = TDD.filterRow.element.shadowRoot!.activeElement;
-      expect(focused === TDD.filterRow.input).to.be.true;
+      expect(focused === TDD.filterRow.input, 'focus should be on the input').to.be.true;
+    });
+
+    it('Focuses the input after removing any chip in the open editor', async () => {
+      await TDD.activateFilterRow('importance');
+      await TDD.filterByInput('l');
+      await TDD.commitInput();
+      await TDD.filterByInput('h');
+
+      // The removed chip had focus: it leaves the DOM.
+      TDD.filterRow.input.blur();
+      await TDD.removeChip(TDD.activeChips[0]);
+
+      const focused = TDD.filterRow.element.shadowRoot!.activeElement;
+      expect(focused === TDD.filterRow.input, 'focus should be on the input').to.be.true;
     });
 
     it('Sorting does not re-render the filter row', async () => {
@@ -334,6 +341,17 @@ describe('Grid UI filter', () => {
 
       expect(TDD.grid.totalItems).to.equal(1);
       expect(TDD.rows.first.data.name).to.equal('A');
+    });
+
+    it('Number column keeps a partial term while typing', async () => {
+      await TDD.updateColumns({ field: 'id', dataType: 'number', filterable: true });
+
+      await TDD.activateFilterRow('id');
+      await TDD.filterByInput('5');
+      await TDD.filterByInput('-');
+
+      expect(TDD.filterRow.input.value).to.equal('-');
+      expect(TDD.grid.filterExpressions).to.be.empty;
     });
 
     it('Number column, single filter [correct type]', async () => {

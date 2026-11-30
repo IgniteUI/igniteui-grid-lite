@@ -17,7 +17,6 @@ import { registerComponent } from '../internal/register.js';
 import { GRID_FILTER_ROW_TAG } from '../internal/tags.js';
 import type { ColumnConfiguration, Keys } from '../internal/types.js';
 import { getFilterOperandsFor, visibleColumns } from '../internal/utils.js';
-import type { FilterOperation } from '../operations/filter/types.js';
 import { styles } from '../styles/filter-row/filter-row.css.js';
 import { all } from '../styles/themes/filtering-row-themes.js';
 
@@ -30,8 +29,8 @@ const FILTER_ROW_LABEL = 'Column filters';
 type ExpressionChipProps<T> = {
   entry: ShownEntry<T>;
   selected: boolean;
-  onRemove: (e: Event) => Promise<void>;
-  onSelect: (e: Event) => Promise<void>;
+  onRemove: (e: Event) => void;
+  onSelect: (e: Event) => void;
 };
 
 function prefixedIcon(icon?: string) {
@@ -44,12 +43,7 @@ function prefixedIcon(icon?: string) {
   `;
 }
 
-/** Drafts hold the operation. Commits store its name. */
-function conditionOf<T extends object>(open: EditorSession<T>): FilterOperation<T> {
-  return open.draft.condition as FilterOperation<T>;
-}
-
-/** Renders the filter editor's state and sends its actions. See `filter-editor.spec.md`. */
+/** Renders `FilterEditor.state`. See `filter-editor.spec.md`. */
 export default class IgcFilterRow<T extends object> extends LitElement {
   public static get tagName() {
     return GRID_FILTER_ROW_TAG;
@@ -70,11 +64,11 @@ export default class IgcFilterRow<T extends object> extends LitElement {
 
   private readonly _adoptedStylesController = addAdoptedStylesController(this);
 
-  /** Set by the grid. A new object only when something the row shows changed. */
+  /** Set by the grid. */
   @property({ attribute: false })
   public state!: FilterEditorState<T>;
 
-  /** Selects the input on the next update: the editor opened or took a chip. */
+  /** Select the input once the grid passes the new state. */
   #selectPending = false;
 
   @query(IgcInputComponent.tagName)
@@ -105,7 +99,7 @@ export default class IgcFilterRow<T extends object> extends LitElement {
   }
 
   private get _shouldAdoptStyles(): boolean {
-    return this.adoptRootStyles && this.state?.open?.column.headerTemplate != null;
+    return this.adoptRootStyles && this.state.open?.column.headerTemplate != null;
   }
 
   private _handleThemeChange() {
@@ -137,7 +131,6 @@ export default class IgcFilterRow<T extends object> extends LitElement {
     this.input?.select();
   }
 
-  /** The row renders once the grid passes the new state. */
   #selectAfter(action: () => void) {
     this.#selectPending = true;
     action();
@@ -158,7 +151,6 @@ export default class IgcFilterRow<T extends object> extends LitElement {
 
     switch (event.key) {
       case 'Enter':
-        this.input.value = '';
         this.state.actions.next();
         return;
       case 'Escape':
@@ -188,8 +180,7 @@ export default class IgcFilterRow<T extends object> extends LitElement {
     this.#openDropdownList();
   }
 
-  /** Unresolved entries stay hidden. */
-  #shown(key: Keys<T>): ShownEntry<T>[] {
+  #shown(key: Keys<T>): readonly ShownEntry<T>[] {
     return this.state.entries.get(key) ?? [];
   }
 
@@ -200,27 +191,28 @@ export default class IgcFilterRow<T extends object> extends LitElement {
   }
 
   #chipCriteriaFor(entry: ShownEntry<T>) {
-    return async (e: Event) => {
+    return (e: Event) => {
       e.stopPropagation();
       this.state.actions.toggleCriteria(entry);
     };
   }
 
   #chipSelectFor(entry: ShownEntry<T>) {
-    return async (e: Event) => {
+    return (e: Event) => {
       e.stopPropagation();
       this.#selectAfter(() => this.state.actions.edit(entry));
     };
   }
 
   #chipRemoveFor(entry: ShownEntry<T>) {
-    return async (e: Event) => {
+    return (e: Event) => {
       e.stopPropagation();
 
-      const editing = this.state.open?.entry === entry;
+      const open = this.state.open !== undefined;
       this.state.actions.remove(entry);
 
-      if (editing) {
+      // The chip had focus and leaves the DOM.
+      if (open) {
         this.input.focus();
       }
     };
@@ -267,8 +259,8 @@ export default class IgcFilterRow<T extends object> extends LitElement {
 
   /** Chip list for a column's filter state. `onSelectFor` builds each chip's select action. */
   #renderChips(
-    entries: ShownEntry<T>[],
-    onSelectFor: (entry: ShownEntry<T>) => (e: Event) => Promise<void>
+    entries: readonly ShownEntry<T>[],
+    onSelectFor: (entry: ShownEntry<T>) => (e: Event) => void
   ) {
     const editing = this.state.open?.entry;
 
@@ -284,8 +276,8 @@ export default class IgcFilterRow<T extends object> extends LitElement {
     });
   }
 
-  protected renderActiveChips(open: EditorSession<T>) {
-    const entries = this.#shown(open.column.field);
+  protected renderActiveChips(session: EditorSession<T>) {
+    const entries = this.#shown(session.column.field);
     return this.#renderChips(entries, (entry) => this.#chipSelectFor(entry));
   }
 
@@ -308,17 +300,17 @@ export default class IgcFilterRow<T extends object> extends LitElement {
     `;
   }
 
-  protected renderDropdown(open: EditorSession<T>) {
+  protected renderDropdown(session: EditorSession<T>) {
     return html`<igc-dropdown
       flip
       same-width
       @igcChange=${this.#handleConditionChanged}
     >
-      ${Object.entries(getFilterOperandsFor(open.column)).map(
+      ${Object.entries(getFilterOperandsFor(session.column)).map(
         ([key, operand]) => html`
           <igc-dropdown-item
             .value=${key}
-            ?selected=${conditionOf(open).name === key}
+            ?selected=${session.draft.condition.name === key}
           >
             ${prefixedIcon(key)}${operand?.label ?? key}
           </igc-dropdown-item>
@@ -327,8 +319,8 @@ export default class IgcFilterRow<T extends object> extends LitElement {
     </igc-dropdown>`;
   }
 
-  protected renderDropdownTarget(open: EditorSession<T>) {
-    const condition = conditionOf(open);
+  protected renderDropdownTarget(session: EditorSession<T>) {
+    const condition = session.draft.condition;
     const label = condition.label ?? condition.name;
 
     return html`<igc-icon
@@ -346,39 +338,39 @@ export default class IgcFilterRow<T extends object> extends LitElement {
     </igc-icon>`;
   }
 
-  protected renderInputArea(open: EditorSession<T>) {
+  protected renderInputArea(session: EditorSession<T>) {
     // `igc-input` names its inner control from a slotted label or the placeholder
     // only, so the placeholder carries the column name.
     return html`
       <igc-input
         outlined
-        value=${ifDefined(open.draft.searchTerm)}
-        placeholder=${`Filter ${this.#nameFor(open.column.field)}`}
-        ?readonly=${conditionOf(open).unary}
+        value=${session.text}
+        placeholder=${`Filter ${this.#nameFor(session.column.field)}`}
+        ?readonly=${session.draft.condition.unary}
         @igcInput=${this.#handleInput}
         @keydown=${this.#handleKeydown}
       >
-        ${this.renderDropdownTarget(open)}
+        ${this.renderDropdownTarget(session)}
       </igc-input>
-      ${this.renderDropdown(open)}
+      ${this.renderDropdown(session)}
     `;
   }
 
-  protected renderActiveState(open: EditorSession<T>) {
+  protected renderActiveState(session: EditorSession<T>) {
     return html`
       <div
         part="active-state"
         role="gridcell"
       >
-        <div part="filter-row-input">${this.renderInputArea(open)}</div>
-        <div part="filter-row-filters">${this.renderActiveChips(open)}</div>
+        <div part="filter-row-input">${this.renderInputArea(session)}</div>
+        <div part="filter-row-filters">${this.renderActiveChips(session)}</div>
         <div part="filter-row-actions">${this.renderFilterActions()}</div>
       </div>
     `;
   }
 
-  protected renderInactiveChips(column: ColumnConfiguration<T>, entries: ShownEntry<T>[]) {
-    return this.#renderChips(entries, (entry) => async (e: Event) => {
+  protected renderInactiveChips(column: ColumnConfiguration<T>, entries: readonly ShownEntry<T>[]) {
+    return this.#renderChips(entries, (entry) => (e: Event) => {
       e.stopPropagation();
       this.#selectAfter(() => this.state.actions.open(column.field, entry));
     });
@@ -421,8 +413,8 @@ export default class IgcFilterRow<T extends object> extends LitElement {
   }
 
   protected override render() {
-    const { open } = this.state;
-    return open ? this.renderActiveState(open) : this.renderInactiveState();
+    const session = this.state.open;
+    return session ? this.renderActiveState(session) : this.renderInactiveState();
   }
 }
 

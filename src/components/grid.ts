@@ -367,7 +367,7 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
       sorting: this._model.query.sorting,
       sortMode: this.sortingOptions.mode,
       resizing: resizing.indicatorActive,
-      filterEditor: filterEditor.state.open?.column.field,
+      filterEditor: filterEditor.column,
     });
 
     super.update(props);

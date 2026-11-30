@@ -7,7 +7,7 @@ import type { StateController } from './state.js';
 
 export type FilterEventType = IgcFilteringEvent<object>['type'];
 
-/** Filter writes behind the `filtering` and `filtered` events. State lives in the model. */
+/** The grid's `FilterWriter`. State lives in the model. */
 export class FilterController<T extends object> implements FilterWriter<T> {
   private readonly _stateController: StateController<T>;
 
@@ -83,8 +83,6 @@ export class FilterController<T extends object> implements FilterWriter<T> {
   /**
    * Commits `expression` into `entry`, or as a new one, unless `filtering` is canceled.
    * Synchronous: the filter editor links its draft before the next keystroke.
-   *
-   * @returns The entry holding `expression`, or `undefined` when canceled.
    */
   public filterWithEvent(
     expression: FilterExpression<T>,
@@ -92,17 +90,7 @@ export class FilterController<T extends object> implements FilterWriter<T> {
     entry?: FilterEntry<T>
   ): FilterEntry<T> | undefined {
     return this.#applyWithEvents(expression.key, [expression], type, () =>
-      this.#commit(expression, entry)
+      this.#model.save(expression, entry)
     );
-  }
-
-  /** Into `entry` while it is stored, else as a new entry. */
-  #commit(expression: FilterExpression<T>, entry?: FilterEntry<T>): FilterEntry<T> {
-    if (entry && this.#model.has(entry)) {
-      this.#model.modify(entry, expression);
-      return entry;
-    }
-
-    return this.#model.filter([expression], 'append')[0];
   }
 }

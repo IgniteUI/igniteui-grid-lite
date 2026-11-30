@@ -175,6 +175,16 @@ class GridModel<T extends object> {
     this.#commit();
   }
 
+  /** Into `entry` while stored, else as a new entry. Returns the entry holding `expression`. */
+  public save(expression: FilterExpression<T>, entry?: FilterEntry<T>): FilterEntry<T> {
+    if (entry && this.has(entry)) {
+      this.modify(entry, expression);
+      return entry;
+    }
+
+    return this.filter([expression], 'append')[0];
+  }
+
   /** Stale entries are ignored. */
   public remove(entry: FilterEntry<T>): void {
     const stored = this.#find(entry);
