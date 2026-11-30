@@ -195,7 +195,17 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
    */
   public get _pipelineComplete(): Promise<void> {
     // Let a pending PIPELINE update install its task first.
-    return this.updateComplete.then(() => this._pipelineTask);
+    return this.updateComplete.then(() => this._pipelineSettled());
+  }
+
+  /** A superseded run discards its result: wait for the run that replaced it. */
+  private async _pipelineSettled(): Promise<void> {
+    let task: Promise<void>;
+
+    do {
+      task = this._pipelineTask;
+      await task;
+    } while (task !== this._pipelineTask);
   }
 
   @property({ type: Boolean, reflect: true, attribute: 'adopt-root-styles' })
