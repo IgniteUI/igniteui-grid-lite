@@ -1,13 +1,15 @@
 import { expect } from '@open-wc/testing';
+import { GridModel } from '../../src/controllers/model.js';
 import type { Keys } from '../../src/internal/types.js';
-import type { SortingExpression, SortState } from '../../src/operations/sort/types.js';
+import type { SortingExpression } from '../../src/operations/sort/types.js';
 import SortDataOperation from '../../src/operations/sort.js';
 import data, { importanceComparer } from '../utils/test-data.js';
 
+/** Runs the sort operation on the query a grid model derives. */
 class TDDSortState<T extends object> {
   #result: T[] = [];
   #operation: SortDataOperation<T> = new SortDataOperation();
-  #state: SortState<T> = new Map();
+  #model = new GridModel<T>(() => {});
 
   constructor(protected data: T[]) {}
 
@@ -28,19 +30,19 @@ class TDDSortState<T extends object> {
   }
 
   public run() {
-    this.#result = this.#operation.apply(structuredClone(this.data), this.#state);
+    this.#result = this.#operation.apply(structuredClone(this.data), this.#model.query.sorting);
   }
 
+  /** States the whole expression: omitted options reset to the defaults. */
   public setState(state: Partial<SortingExpression<T>>) {
-    this.#state.set(state.key!, {
-      ...{ direction: 'ascending', caseSensitive: false },
-      ...state,
-    } as SortingExpression<T>);
+    const defaults = { direction: 'ascending', caseSensitive: false, comparer: undefined };
+
+    this.#model.sort([{ ...defaults, ...state } as SortingExpression<T>], 'merge');
     return this;
   }
 
   public clearState(key?: Keys<T>) {
-    key ? this.#state.delete(key) : this.#state.clear();
+    this.#model.clear('sort', key);
     return this;
   }
 }

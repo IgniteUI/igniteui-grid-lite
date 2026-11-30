@@ -1,15 +1,15 @@
 import type IgcFilterRow from '../components/filter-row.js';
 import type { IgcFilteredEvent, IgcFilteringEvent } from '../components/grid.js';
-import { PIPELINE } from '../internal/constants.js';
 import type { ColumnConfiguration, Keys } from '../internal/types.js';
-import { asArray, getFilterOperandsFor, isString, resolveCondition } from '../internal/utils.js';
-import { FilterState } from '../operations/filter/state.js';
+import { getFilterOperandsFor } from '../internal/utils.js';
 import type { FilterExpression } from '../operations/filter/types.js';
 import type { GridDOMController } from './dom.js';
+import type { FilterEntry } from './model.js';
 import type { StateController } from './state.js';
 
 type FilterEventType = IgcFilteringEvent<object>['type'];
 
+/** Filter row actions: the events and the editor defaults. State lives in the model. */
 export class FilterController<T extends object> {
   private readonly _stateController: StateController<T>;
   private readonly _dom: GridDOMController<T>;
@@ -19,14 +19,16 @@ export class FilterController<T extends object> {
     this._dom = dom;
   }
 
-  public state: FilterState<T> = new FilterState();
-
   public get host() {
     return this._stateController.host;
   }
 
   public get filterRow(): IgcFilterRow<T> | null {
     return this._dom.filterRow;
+  }
+
+  get #model() {
+    return this._stateController.model;
   }
 
   #emitFilteringEvent(key: Keys<T>, expressions: FilterExpression<T>[], type: FilterEventType) {
@@ -40,30 +42,9 @@ export class FilterController<T extends object> {
     return this.host.emitEvent('filtered', { detail });
   }
 
-  #filter(expression: FilterExpression<T> | FilterExpression<T>[]) {
-    for (const expr of asArray(expression)) {
-      this.state.set(expr);
-    }
-
-    // HACK: a large scrollTop plus a heavy filter broke the scroll position. Reset it.
-    this._dom.resetScrollPosition();
-    this._stateController.updateObservers();
-    this.host.requestUpdate(PIPELINE);
-  }
-
-  public get(key: Keys<T>) {
-    return this.state.get(key);
-  }
-
-  public reset(key?: Keys<T>) {
-    if (key === undefined) {
-      this.state.clear();
-    } else {
-      this.state.delete(key);
-    }
-
-    // The filter row renders its chips from this state.
-    this._stateController.updateObservers();
+  /** A column's filter expressions, as given. */
+  #expressionsOf(key: Keys<T>) {
+    return this.#model.filtering.filter((expr) => expr.key === key);
   }
 
   public setActiveColumn(column?: ColumnConfiguration<T>) {
@@ -85,106 +66,85 @@ export class FilterController<T extends object> {
       key: column.field,
       condition: Object.values(getFilterOperandsFor(column))[0],
       caseSensitive: Boolean(column.filteringCaseSensitive),
+      criteria: 'and',
     } as unknown as FilterExpression<T>;
   }
 
-  /** Emits `filtering`. If not canceled: commits, awaits the pipeline, emits `filtered`. */
-  async #applyWithEvents(
+  /**
+   * Emits `filtering`. If not canceled: commits, then emits `filtered` once the pipeline
+   * settles. Returns what the commit returns, or `undefined` when canceled.
+   */
+  #applyWithEvents<R>(
     key: Keys<T>,
     expressions: FilterExpression<T>[],
     type: FilterEventType,
-    commit: () => void
-  ) {
+    commit: () => R
+  ): R | undefined {
     if (!this.#emitFilteringEvent(key, expressions, type)) {
-      return;
+      return undefined;
     }
 
-    commit();
+    const result = commit();
 
+    // HACK: a large scrollTop plus a heavy filter broke the scroll position. Reset it.
+    this._dom.resetScrollPosition();
+    this.#emitWhenSettled(key);
+
+    return result;
+  }
+
+  async #emitWhenSettled(key: Keys<T>) {
     await this.host._pipelineComplete;
-    this.#emitFilteredEvent({ key, state: this.get(key)?.all ?? [] });
+    this.#emitFilteredEvent({ key, state: this.#expressionsOf(key) });
   }
 
-  public async removeAllExpressions(key: Keys<T>) {
-    await this.#applyWithEvents(key, this.get(key)?.all ?? [], 'remove', () => {
-      this.reset(key);
-      this.#filter([]);
-    });
-  }
-
-  public async removeExpression(expression: FilterExpression<T>) {
-    const state = this.get(expression.key);
-
-    await this.#applyWithEvents(expression.key, [expression], 'remove', () => {
-      state?.remove(expression);
-
-      if (state?.empty) {
-        this.reset(state.key);
-      }
-
-      this.#filter([]);
-    });
-  }
-
-  /**
-   * Emits `filtering` for `expression` and, if not canceled, applies it.
-   *
-   * @remarks
-   * `expression` is a candidate copy of the stored `target`, so a canceled event
-   * leaves `target` untouched. On commit it merges into `target`, keeping the
-   * identity the expression tree and the chip selection use.
-   */
-  public async filterWithEvent(
-    expression: FilterExpression<T>,
-    type: FilterEventType,
-    target: FilterExpression<T> = expression
-  ) {
-    await this.#applyWithEvents(expression.key, [expression], type, () => {
-      if (target !== expression) {
-        Object.assign(target, expression);
-      }
-
-      this.#filter(target);
-    });
-  }
-
-  public filter(expression: FilterExpression<T> | FilterExpression<T>[]) {
-    this.#filter(
-      asArray(expression).map((expr) =>
-        Object.assign(this.getDefaultExpression(this.host.getColumn(expr.key)!), expr)
-      )
+  public removeAllExpressions(key: Keys<T>): void {
+    this.#applyWithEvents(key, this.#expressionsOf(key), 'remove', () =>
+      this.#model.clear('filter', key)
     );
   }
 
-  /** Stores copies before columns exist. `resolveConditions` rewrites them later. */
-  public setRaw(expressions: FilterExpression<T>[]) {
-    for (const expr of expressions) {
-      this.state.set({ ...expr });
-    }
+  public removeExpression(entry: FilterEntry<T>): void {
+    const { expression } = entry;
 
-    // Columns may already be configured. Later ones resolve on configuration.
-    this.resolveConditions();
+    this.#applyWithEvents(
+      expression.key,
+      [{ ...expression } as FilterExpression<T>],
+      'remove',
+      () => this.#model.remove(entry)
+    );
   }
 
-  /** Resolves string conditions and default case sensitivity once columns exist. */
-  public resolveConditions() {
-    for (const tree of this.state.values) {
-      const column = this.host.getColumn(tree.key);
+  /**
+   * Emits `filtering` for `expression` and, if not canceled, commits it: into `entry`,
+   * or as a new expression.
+   *
+   * @remarks
+   * `expression` is a candidate copy: a canceled event leaves the stored state untouched.
+   * Synchronous, so the filter row links its draft before the next keystroke.
+   *
+   * @returns The entry now holding `expression`, or `undefined` when canceled.
+   */
+  public filterWithEvent(
+    expression: FilterExpression<T>,
+    type: FilterEventType,
+    entry?: FilterEntry<T>
+  ): FilterEntry<T> | undefined {
+    return this.#applyWithEvents(expression.key, [expression], type, () =>
+      entry ? this.#modify(entry, expression) : this.#append(expression)
+    );
+  }
 
-      if (!column) {
-        continue;
-      }
+  #modify(entry: FilterEntry<T>, expression: FilterExpression<T>) {
+    this.#model.modify(entry, expression);
+    return entry;
+  }
 
-      const defaults = this.getDefaultExpression(column);
+  /** Appends `expression` and returns its new entry. A listener may have changed its key. */
+  #append(expression: FilterExpression<T>) {
+    const known = new Set(this.#model.entries(expression.key));
 
-      for (const expr of tree.all) {
-        if (isString(expr.condition)) {
-          (expr as any).condition = resolveCondition(column, expr.condition);
-        }
-        if (expr.caseSensitive === undefined) {
-          expr.caseSensitive = defaults.caseSensitive;
-        }
-      }
-    }
+    this.#model.filter([expression], 'append');
+    return this.#model.entries(expression.key).find((entry) => !known.has(entry));
   }
 }

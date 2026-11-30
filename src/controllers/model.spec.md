@@ -32,7 +32,7 @@ How it works:
    - If they differ, the new query replaces the old one and the listener gets `'query'`.
    - Otherwise the old query object stays and the listener gets `'render'`.
 
-`StateController` creates the model and exposes it as `state.model`. The grid supplies the change listener.
+`StateController` creates the model, exposes it as `state.model`, and turns each change into a grid update.
 
 ## Concepts
 

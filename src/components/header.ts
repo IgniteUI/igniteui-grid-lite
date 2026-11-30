@@ -93,13 +93,18 @@ export default class IgcGridLiteHeader<T extends object> extends LitElement {
     super.update(props);
   }
 
+  /** The column's applied sort, if any. */
+  get #sort() {
+    return this.state.model.query.sorting.find((expr) => expr.key === this.column.field);
+  }
+
   /** `aria-sort` applies only to a sortable header. */
   #ariaSort(): string | null {
     if (!this.isSortable) {
       return null;
     }
 
-    return this.state.sorting.state.get(this.column.field)?.direction ?? 'none';
+    return this.#sort?.direction ?? 'none';
   }
 
   private _handleThemeChange() {
@@ -147,14 +152,14 @@ export default class IgcGridLiteHeader<T extends object> extends LitElement {
   #handleAutosize = () => this.resizeController.autosize(this.column, this);
 
   protected renderSortPart() {
-    const state = this.state.sorting.state.get(this.column.field);
+    const state = this.#sort;
 
     if (!state && !this.isSortable) {
       return nothing;
     }
 
     // Column position in the multi-sort order.
-    const position = Array.from(this.state.sorting.state.keys()).indexOf(this.column.field);
+    const position = state ? this.state.model.query.sorting.indexOf(state) : -1;
     const multiple = this.state.host.sortingOptions.mode === 'multiple';
     const icon = state?.direction === 'descending' ? SORT_ICON_DESCENDING : SORT_ICON_ASCENDING;
 

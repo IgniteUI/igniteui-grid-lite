@@ -1,26 +1,24 @@
 import { PIPELINE } from '../internal/constants.js';
-import type { ActiveNode, ColumnConfiguration, GridHost, Keys } from '../internal/types.js';
-import { createColumnConfiguration, setColumnsFromData } from '../internal/utils.js';
+import type { ActiveNode, ColumnConfiguration, GridHost } from '../internal/types.js';
 import type { GridDOMController } from './dom.js';
 import { FilterController } from './filter.js';
+import { GridModel, type ModelChange } from './model.js';
 import { NavigationController } from './navigation.js';
 import { ResizeController } from './resize.js';
 import { SortController } from './sort.js';
 
 /**
- * Holds the column configuration of the grid and owns the controllers for its
- * data operations. Column objects are immutable: each change produces new objects
- * and a new array, so consumers can dirty-check by identity.
+ * Owns the grid model and the controllers for its data operations.
  *
  * @remarks
  * Not a reactive controller: it has no host lifecycle. All DOM concerns live in
  * {@link GridDOMController}.
  */
 class StateController<T extends object> {
-  private _columns: ColumnConfiguration<T>[] = [];
   private readonly _observersCallback: () => void;
 
   public readonly host: GridHost<T>;
+  public readonly model: GridModel<T>;
 
   public readonly sorting: SortController<T>;
   public readonly filtering: FilterController<T>;
@@ -28,7 +26,7 @@ class StateController<T extends object> {
   public readonly resizing: ResizeController<T>;
 
   public get columns(): ColumnConfiguration<T>[] {
-    return this._columns;
+    return this.model.columns;
   }
 
   /** The currently active node in the grid. */
@@ -44,6 +42,7 @@ class StateController<T extends object> {
   constructor(host: GridHost<T>, dom: GridDOMController<T>, observersCallback: () => void) {
     this._observersCallback = observersCallback;
     this.host = host;
+    this.model = new GridModel<T>((change) => this.#modelChanged(change));
 
     this.sorting = new SortController(this);
     this.filtering = new FilterController(this, dom);
@@ -56,57 +55,10 @@ class StateController<T extends object> {
     this._observersCallback();
   }
 
-  public setColumnConfiguration(columns: ColumnConfiguration<T>[]): void {
-    this._columns = columns.map((column) => createColumnConfiguration(column));
-    this.filtering.resolveConditions();
-    this.sorting.resolveOptions();
+  /** Every change re-renders. A query change also re-runs the data pipeline. */
+  #modelChanged(change: ModelChange): void {
     this.updateObservers();
-    this.host.requestUpdate(PIPELINE);
-  }
-
-  public setAutoColumnConfiguration(): void {
-    if (!this.host.autoGenerate || this.host.data.length === 0) {
-      return;
-    }
-
-    this._columns = setColumnsFromData(this.host.data[0]);
-    this.filtering.resolveConditions();
-    this.sorting.resolveOptions();
-    this.host.requestUpdate(PIPELINE);
-  }
-
-  public updateColumnsConfiguration(config: ColumnConfiguration<T>[]): void {
-    // NOTE: Write in place first. Holders of the current array (header row, DOM
-    // controller) must see the new objects this cycle, not the next.
-    for (const columnConfig of config) {
-      const existing = this._columns.findIndex((column) => column.field === columnConfig.field);
-
-      if (existing === -1) {
-        continue;
-      }
-
-      this._columns[existing] = {
-        ...this._columns[existing],
-        ...createColumnConfiguration(columnConfig),
-      };
-    }
-
-    this._columns = [...this._columns];
-    this.updateObservers();
-    this.host.requestUpdate(PIPELINE);
-  }
-
-  /** Replaces one column's width. Skips the pipeline: resize drags call this per pointer move. */
-  public setColumnWidth(field: Keys<T>, width: string): void {
-    const index = this._columns.findIndex((column) => column.field === field);
-
-    if (index === -1) {
-      return;
-    }
-
-    this._columns = this._columns.with(index, { ...this._columns[index], width });
-    this.updateObservers();
-    this.host.requestUpdate();
+    this.host.requestUpdate(change === 'query' ? PIPELINE : undefined);
   }
 }
 

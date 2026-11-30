@@ -26,13 +26,7 @@ import type {
   Keys,
   NavigateToOptions,
 } from '../internal/types.js';
-import {
-  asArray,
-  isNumber,
-  isString,
-  resolveCondition,
-  visibleColumns,
-} from '../internal/utils.js';
+import { asArray, isNumber, setColumnsFromData, visibleColumns } from '../internal/utils.js';
 import { watch } from '../internal/watch.js';
 import type { FilterExpression } from '../operations/filter/types.js';
 import type { SortingExpression } from '../operations/sort/types.js';
@@ -174,7 +168,7 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
   protected readonly _columnUpdateProvider = new ContextProvider(this, {
     context: COLUMN_UPDATE_CONTEXT,
     initialValue: ((config: ColumnConfiguration<T>) => {
-      this._stateController.updateColumnsConfiguration(asArray(config));
+      this._stateController.model.patchColumns(asArray(config));
     }) as any,
   });
 
@@ -246,12 +240,7 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
    * Set the sort state for the grid.
    */
   public set sortingExpressions(expressions: SortingExpression<T>[]) {
-    this._stateController.sorting.reset();
-    if (this.hasUpdated) {
-      this.sort(expressions);
-    } else {
-      this._stateController.sorting.setRaw(expressions);
-    }
+    this._stateController.model.sort(expressions, 'replace');
   }
 
   /**
@@ -259,19 +248,15 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
    */
   @property({ attribute: false })
   public get sortingExpressions(): SortingExpression<T>[] {
-    return Array.from(this._stateController.sorting.state.values(), (expr) => ({ ...expr }));
+    return this._stateController.model.sorting;
   }
 
   /**
    * Set the filter state for the grid.
    */
   public set filterExpressions(expressions: FilterExpression<T>[]) {
-    this._stateController.filtering.reset();
-    if (this.hasUpdated) {
-      this.filter(expressions);
-    } else {
-      this._stateController.filtering.setRaw(expressions);
-    }
+    this._stateController.model.filter(expressions, 'replace');
+    this._resetScroll();
   }
 
   /**
@@ -279,9 +264,7 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
    */
   @property({ attribute: false })
   public get filterExpressions(): FilterExpression<T>[] {
-    return this._stateController.filtering.state.values.flatMap((each) =>
-      each.all.map((expr) => ({ ...expr }))
-    );
+    return this._stateController.model.filtering;
   }
 
   /**
@@ -292,7 +275,7 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
    * lets the next data source binding re-generate them.
    */
   public set columns(configuration: ColumnConfiguration<T>[]) {
-    this._stateController.setColumnConfiguration(asArray(configuration));
+    this._stateController.model.setColumns(asArray(configuration));
   }
 
   /**
@@ -343,7 +326,7 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
     }
 
     if (!this._hasAssignedColumns()) {
-      this._stateController.setAutoColumnConfiguration();
+      this._generateColumns();
     }
 
     this.pipeline();
@@ -415,7 +398,7 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
   protected override firstUpdated(): void {
     this.updateComplete.then(() => {
       if (this.autoGenerate && !this._hasAssignedColumns()) {
-        this._stateController.setAutoColumnConfiguration();
+        this._generateColumns();
       }
     });
   }
@@ -434,8 +417,25 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
     return this._assignedColumns().length > 0;
   }
 
+  /** Builds the columns from the first record. Needs `autoGenerate` and data. */
+  private _generateColumns(): void {
+    if (!this.autoGenerate || this.data.length === 0) {
+      return;
+    }
+
+    this._stateController.model.setColumns(setColumnsFromData(this.data[0]));
+  }
+
+  /** HACK: a large scrollTop plus a heavy filter broke the scroll position. Reset it. */
+  private _resetScroll(): void {
+    // Before the first update there is no render root to scroll.
+    if (this.hasUpdated) {
+      this._domController.resetScrollPosition();
+    }
+  }
+
   private _handleSlotChange(): void {
-    this._stateController.setColumnConfiguration(
+    this._stateController.model.setColumns(
       this._assignedColumns() as unknown as ColumnConfiguration<T>[]
     );
   }
@@ -444,41 +444,29 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
    * Performs a filter operation in the grid based on the passed expression(s).
    */
   public filter(config: FilterExpression<T> | FilterExpression<T>[]): void {
-    // Store copies. The caller's expression objects must not change.
-    const expressions = asArray(config)
-      .filter((expr) => this.getColumn(expr.key) !== undefined)
-      .map((expr) => ({ ...expr }));
-
-    for (const expr of expressions) {
-      if (isString(expr.condition)) {
-        expr.condition = resolveCondition(this.getColumn(expr.key)!, expr.condition);
-      }
-    }
-
-    this._stateController.filtering.filter(expressions);
+    this._stateController.model.filter(asArray(config), 'append');
+    this._resetScroll();
   }
 
   /**
    * Performs a sort operation in the grid based on the passed expression(s).
    */
   public sort(expressions: SortingExpression<T> | SortingExpression<T>[]) {
-    this._stateController.sorting.sort(expressions);
+    this._stateController.model.sort(asArray(expressions), 'merge');
   }
 
   /**
    * Resets the current sort state of the control.
    */
   public clearSort(key?: Keys<T>): void {
-    this._stateController.sorting.reset(key);
-    this.requestUpdate(PIPELINE);
+    this._stateController.model.clear('sort', key);
   }
 
   /**
    * Resets the current filter state of the control.
    */
   public clearFilter(key?: Keys<T>): void {
-    this._stateController.filtering.reset(key);
-    this.requestUpdate(PIPELINE);
+    this._stateController.model.clear('filter', key);
   }
 
   /**

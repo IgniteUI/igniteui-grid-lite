@@ -12,14 +12,15 @@ class DataOperationsController<T extends object> {
   public async apply(data: T[], state: StateController<T>) {
     // A hook, when configured, replaces the built-in operation.
     const { filter, sort } = this.host.dataPipelineConfiguration ?? {};
+    const { query } = state.model;
 
     const filtered = filter
       ? await filter({ data, grid: this.host, type: 'filter' })
-      : this.filtering.apply(data, state.filtering.state);
+      : this.filtering.apply(data, query.filtering);
 
     return sort
       ? await sort({ data: filtered, grid: this.host, type: 'sort' })
-      : this.sorting.apply(filtered, state.sorting.state);
+      : this.sorting.apply(filtered, query.sorting);
   }
 }
 

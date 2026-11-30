@@ -58,3 +58,11 @@ export type SortingExpression<T = any, K extends Keys<T> = Keys<T>> =
 
 /** Represents the sort state of the grid. */
 export type SortState<T> = Map<Keys<T>, SortingExpression<T>>;
+
+/** A sorting expression completed with its column's options. The data pipeline runs these. */
+export interface ResolvedSort<T> {
+  key: Keys<T>;
+  direction: SortingDirection;
+  caseSensitive: boolean;
+  comparer: SortingExpression<T>['comparer'];
+}

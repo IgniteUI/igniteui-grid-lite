@@ -1,5 +1,5 @@
 import DataOperation from './base.js';
-import type { SortState } from './sort/types.js';
+import type { ResolvedSort } from './sort/types.js';
 
 // One shared collator: `localeCompare` builds one per call.
 const collator = new Intl.Collator();
@@ -17,12 +17,11 @@ export default class SortDataOperation<T> extends DataOperation<T> {
     return first > second ? 1 : first < second ? -1 : 0;
   }
 
-  public apply(data: T[], state: SortState<T>) {
-    if (state.size === 0) {
+  public apply(data: T[], expressions: ResolvedSort<T>[]) {
+    if (expressions.length === 0) {
       return data;
     }
 
-    const expressions = Array.from(state.values());
     const length = expressions.length;
 
     // Resolved once, not per comparison.

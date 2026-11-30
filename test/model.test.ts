@@ -205,6 +205,24 @@ describe('GridModel', () => {
       expect(model.query.filtering[0].ands[0].caseSensitive).to.be.false;
     });
 
+    it('leaves unresolved expressions out of the query', () => {
+      sinon.stub(console, 'warn');
+      const { model } = setup();
+      model.setColumns([NAME]);
+      model.filter(
+        [
+          { key: 'name', condition: 'contains', searchTerm: 'd', criteria: 'or' },
+          loose({ key: 'name', condition: 'greaterThan', searchTerm: 1, criteria: 'or' }),
+          { key: 'id', condition: 'equals', searchTerm: 1 },
+        ],
+        'append'
+      );
+
+      // `id` has no column: no group. The unresolved `or` does not widen `name`.
+      expect(model.query.filtering.map((group) => group.key)).to.eql(['name']);
+      expect(model.query.filtering[0].ors).lengthOf(1);
+    });
+
     it('groups by column and criteria, `and` by default', () => {
       const { model } = setup();
       model.setColumns([NAME]);

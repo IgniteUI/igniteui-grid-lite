@@ -1,11 +1,12 @@
 import type { ColumnConfiguration, Keys } from '../internal/types.js';
 import { createColumnConfiguration, getFilterOperandsFor, isString } from '../internal/utils.js';
 import type {
-  FilterCriteria,
   FilterExpression,
   FilterOperation,
+  ResolvedFilter,
+  ResolvedFilterGroup,
 } from '../operations/filter/types.js';
-import type { SortingDirection, SortingExpression } from '../operations/sort/types.js';
+import type { ResolvedSort, SortingExpression } from '../operations/sort/types.js';
 
 /**
  * What a change means for the grid:
@@ -22,29 +23,8 @@ type FilterWrite = 'replace' | 'append';
 
 type ExpressionKind = 'sort' | 'filter';
 
-type ColumnPatch<T extends object> = Partial<ColumnConfiguration<T>> &
-  Pick<ColumnConfiguration<T>, 'field'>;
-
-interface ResolvedSort<T> {
-  key: Keys<T>;
-  direction: SortingDirection;
-  caseSensitive: boolean;
-  comparer: SortingExpression<T>['comparer'];
-}
-
-interface ResolvedFilter<T> {
-  key: Keys<T>;
-  condition: FilterOperation<unknown>;
-  searchTerm: unknown;
-  criteria: FilterCriteria;
-  caseSensitive: boolean;
-}
-
-interface ResolvedFilterGroup<T> {
-  key: Keys<T>;
-  ands: ResolvedFilter<T>[];
-  ors: ResolvedFilter<T>[];
-}
+/** Column options to change. Matched by `field`: a patch without one matches no column. */
+type ColumnPatch<T extends object> = Partial<ColumnConfiguration<T>>;
 
 /** The sorting and filter expressions that shape the view, resolved against the columns. */
 interface Query<T> {
@@ -406,13 +386,5 @@ function sameQuery<T>(a: Query<T>, b: Query<T>): boolean {
   return sameList(a.sorting, b.sorting, sameSort) && sameList(a.filtering, b.filtering, sameGroup);
 }
 
-export type {
-  ColumnPatch,
-  FilterEntry,
-  ModelChange,
-  Query,
-  ResolvedFilter,
-  ResolvedFilterGroup,
-  ResolvedSort,
-};
+export type { ColumnPatch, FilterEntry, ModelChange, Query };
 export { GridModel };
