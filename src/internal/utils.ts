@@ -81,12 +81,13 @@ export function getFilterOperandsFor<T extends object>(column: ColumnConfigurati
   }
 }
 
-/** Resolves a raw operand name (e.g. 'contains') to the column's filter operation. */
+/** Resolves an operand name (e.g. 'contains') to the column's filter operation. Own keys only. */
 export function resolveCondition<T extends object>(
   column: ColumnConfiguration<T>,
   name: string
-): FilterOperation<any> {
-  return (getFilterOperandsFor(column) as Record<string, FilterOperation<any>>)[name];
+): FilterOperation<any> | undefined {
+  const operands = getFilterOperandsFor(column) as Record<string, FilterOperation<any>>;
+  return Object.hasOwn(operands, name) ? operands[name] : undefined;
 }
 
 function getColumnType(value: unknown): DataType {

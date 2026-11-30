@@ -1,4 +1,6 @@
 import { elementUpdated, expect, fixture, fixtureCleanup, html, nextFrame } from '@open-wc/testing';
+import sinon from 'sinon';
+import type { IgcGridLiteColumn } from '../src/components/column.js';
 import { IgcGridLite } from '../src/components/grid.js';
 import { GRID_COLUMN_TAG } from '../src/internal/tags.js';
 import type { ColumnConfiguration } from '../src/internal/types.js';
@@ -328,7 +330,7 @@ describe('Grid properties (unresolved filter expressions)', () => {
   });
 });
 
-describe('Grid properties (expressions before first update)', () => {
+describe('Grid properties (expressions resolve against columns)', () => {
   type Item = { id: number; name: string };
 
   // Reverse code point order: b > a > B > A.
@@ -343,6 +345,10 @@ describe('Grid properties (expressions before first update)', () => {
     { field: 'id', dataType: 'number' },
     { field: 'name', sortable: true, sortingCaseSensitive: true, sortConfiguration: { comparer } },
   ];
+  const plainColumns: ColumnConfiguration<Item>[] = [
+    { field: 'id', dataType: 'number' },
+    { field: 'name', sortable: true, filterable: true },
+  ];
 
   function createGrid() {
     IgcGridLite.register();
@@ -356,7 +362,14 @@ describe('Grid properties (expressions before first update)', () => {
     await grid._pipelineComplete;
   }
 
-  afterEach(() => fixtureCleanup());
+  function names(grid: IgcGridLite<Item>) {
+    return grid.dataView.map((r) => r.name);
+  }
+
+  afterEach(() => {
+    sinon.restore();
+    fixtureCleanup();
+  });
 
   it('applies the column sort configuration when columns are set first', async () => {
     const grid = createGrid();
@@ -394,5 +407,128 @@ describe('Grid properties (expressions before first update)', () => {
     await mount(grid);
 
     expect(grid.sortingExpressions).to.be.empty;
+  });
+
+  it('runs the remote data hooks on first load', async () => {
+    const sort = sinon.spy(({ data }: { data: Item[] }) => data);
+    const grid = createGrid();
+    grid.columns = columns;
+    grid.dataPipelineConfiguration = { sort };
+    await mount(grid);
+
+    expect(sort.callCount).to.equal(1);
+  });
+
+  it('runs the remote data hooks once on first load with expressions', async () => {
+    const sort = sinon.spy(({ data }: { data: Item[] }) => data);
+    const grid = createGrid();
+    grid.columns = columns;
+    grid.sortingExpressions = [{ key: 'name', direction: 'ascending' }];
+    grid.dataPipelineConfiguration = { sort };
+    await mount(grid);
+
+    expect(sort.callCount).to.equal(1);
+  });
+
+  it('does not re-run the remote data hooks for column changes the query ignores', async () => {
+    const sort = sinon.spy(({ data }: { data: Item[] }) => data);
+    const grid = createGrid();
+    grid.columns = columns;
+    grid.dataPipelineConfiguration = { sort };
+    await mount(grid);
+    sort.resetHistory();
+
+    grid.columns = columns.map((column) => ({ ...column, header: 'Header' }));
+    await grid._pipelineComplete;
+
+    expect(sort.callCount).to.equal(0);
+  });
+
+  it('applies the column sort configuration to sorting set after render, before its column', async () => {
+    const grid = createGrid();
+    await mount(grid);
+
+    grid.sortingExpressions = [{ key: 'name', direction: 'ascending' }];
+    await grid._pipelineComplete;
+
+    grid.columns = columns;
+    await grid._pipelineComplete;
+
+    expect(names(grid)).to.eql(['b', 'a', 'B', 'A']);
+  });
+
+  it('keeps a filter set after render, before its column, and applies it once the column arrives', async () => {
+    const grid = createGrid();
+    await mount(grid);
+
+    grid.filterExpressions = [{ key: 'name', condition: 'contains', searchTerm: 'a' }];
+    await grid._pipelineComplete;
+
+    // Unresolved: reported back, no effect yet.
+    expect(grid.filterExpressions).lengthOf(1);
+    expect(grid.dataView).lengthOf(items.length);
+
+    grid.columns = plainColumns;
+    await grid._pipelineComplete;
+
+    expect(names(grid)).to.eql(['A', 'a']);
+  });
+
+  it('follows a later change of the column sort configuration', async () => {
+    const grid = createGrid();
+    grid.columns = plainColumns;
+    await mount(grid);
+
+    grid.sortingExpressions = [{ key: 'name', direction: 'ascending' }];
+    await grid._pipelineComplete;
+
+    grid.columns = columns;
+    await grid._pipelineComplete;
+
+    expect(names(grid)).to.eql(['b', 'a', 'B', 'A']);
+  });
+
+  it('follows a later change of the column filtering case sensitivity', async () => {
+    IgcGridLite.register();
+    const grid = await fixture<IgcGridLite<Item>>(html`
+      <igc-grid-lite .data=${items}>
+        <igc-grid-lite-column field="name" filterable></igc-grid-lite-column>
+      </igc-grid-lite>
+    `);
+    await nextFrame();
+
+    grid.filterExpressions = [{ key: 'name', condition: 'contains', searchTerm: 'a' }];
+    await grid._pipelineComplete;
+    expect(names(grid)).to.eql(['A', 'a']);
+
+    const column = grid.querySelector<IgcGridLiteColumn<Item>>(GRID_COLUMN_TAG)!;
+    column.filteringCaseSensitive = true;
+    await elementUpdated(column);
+    await grid._pipelineComplete;
+
+    expect(names(grid)).to.eql(['a']);
+  });
+
+  it('keeps a filter condition its column data type lacks, without effect', async () => {
+    const error = sinon.stub(console, 'error');
+    const warn = sinon.stub(console, 'warn');
+    const grid = createGrid();
+    grid.columns = plainColumns;
+    await mount(grid);
+
+    grid.filterExpressions = [{ key: 'name', condition: 'contains', searchTerm: 'a' }];
+    await grid._pipelineComplete;
+    expect(names(grid)).to.eql(['A', 'a']);
+
+    // `number` offers no `contains`.
+    grid.filterExpressions = [
+      { key: 'id', condition: 'contains', searchTerm: 1 } as unknown as FilterExpression<Item>,
+    ];
+    await grid._pipelineComplete;
+
+    expect(grid.filterExpressions).lengthOf(1);
+    expect(grid.dataView).lengthOf(items.length);
+    expect(error.callCount).to.equal(0);
+    expect(warn.callCount).to.equal(1);
   });
 });

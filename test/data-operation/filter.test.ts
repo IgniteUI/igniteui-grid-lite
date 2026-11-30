@@ -1,15 +1,16 @@
 import { expect } from '@open-wc/testing';
+import { GridModel } from '../../src/controllers/model.js';
 import type { ColumnConfiguration, DataType, Keys } from '../../src/internal/types.js';
-import { getFilterOperandsFor, resolveFieldValue } from '../../src/internal/utils.js';
-import { FilterState } from '../../src/operations/filter/state.js';
+import { resolveFieldValue } from '../../src/internal/utils.js';
 import type { FilterExpression, OperandKeys } from '../../src/operations/filter/types.js';
 import FilterDataOperation from '../../src/operations/filter.js';
 import data from '../utils/test-data.js';
 
+/** Runs the filter operation on the query a grid model derives. */
 class TDDFilterState<T extends object> {
   #result: T[] = [];
   #operation: FilterDataOperation<T> = new FilterDataOperation();
-  #state: FilterState<T> = new FilterState();
+  #model = new GridModel<T>(() => {});
 
   constructor(protected data: T[]) {}
 
@@ -34,31 +35,32 @@ class TDDFilterState<T extends object> {
     operand: OperandKeys<T[keyof T]>,
     opts: Partial<FilterExpression<T>> = {}
   ) {
-    const config = {
-      field: key,
-      dataType: typeof resolveFieldValue(this.data[0], key) as DataType,
-    } as ColumnConfiguration<T>;
-
-    this.#state.set({
-      key,
-      condition: (getFilterOperandsFor(config) as any)[operand],
-      ...opts,
-    } as unknown as FilterExpression<T>);
+    this.#addColumn(key);
+    this.#model.filter(
+      [{ key, condition: operand, ...opts } as unknown as FilterExpression<T>],
+      'append'
+    );
     return this;
   }
 
-  /** Stores an expression with its condition left as a raw string, as if no column resolved it. */
-  public addRawCondition(key: Keys<T>, condition: string, opts: Partial<FilterExpression<T>> = {}) {
-    this.#state.set({ key, condition, ...opts } as unknown as FilterExpression<T>);
-    return this;
+  /** Configures a column for `key`, typed from the first record, unless one exists. */
+  #addColumn(key: Keys<T>) {
+    if (this.#model.columns.some((column) => column.field === key)) {
+      return;
+    }
+
+    const dataType = typeof resolveFieldValue(this.data[0], key) as DataType;
+    const column = { field: key, dataType } as ColumnConfiguration<T>;
+
+    this.#model.setColumns([...this.#model.columns, column]);
   }
 
   public clearState() {
-    this.#state.clear();
+    this.#model.clear('filter');
   }
 
   public run() {
-    this.#result = this.#operation.apply(structuredClone(this.data), this.#state);
+    this.#result = this.#operation.apply(structuredClone(this.data), this.#model.query.filtering);
   }
 }
 
@@ -488,29 +490,6 @@ describe('Filter operations', () => {
       // Chicago + active: id 3, 5, 8
       expect(TDD.result).lengthOf(3);
       expect(TDD.result.every((r) => r.address.city === 'Chicago' && r.active === true)).to.be.true;
-    });
-  });
-
-  describe('Unresolved conditions', () => {
-    it('An unresolved condition does not participate in filtering', () => {
-      TDD.addRawCondition('name', 'contains', { searchTerm: 'd' }).run();
-      expect(TDD.result).lengthOf(data.length);
-    });
-
-    it('Resolved conditions still apply next to an unresolved one', () => {
-      TDD.addRawCondition('importance', 'equals', { searchTerm: 'high' })
-        .addCondition('name', 'contains', { searchTerm: 'd' })
-        .run();
-
-      expect(TDD.result).lengthOf(2);
-    });
-
-    it('An unresolved `or` does not widen the result set', () => {
-      TDD.addCondition('name', 'contains', { searchTerm: 'd', criteria: 'or' })
-        .addRawCondition('name', 'contains', { searchTerm: 'a', criteria: 'or' })
-        .run();
-
-      expect(TDD.result).lengthOf(2);
     });
   });
 });

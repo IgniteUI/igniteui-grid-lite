@@ -56,5 +56,17 @@ export interface BaseSortingExpression<T, K extends Keys<T> = Keys<T>> {
 export type SortingExpression<T = any, K extends Keys<T> = Keys<T>> =
   K extends Keys<T> ? BaseSortingExpression<T, K> : never;
 
-/** Represents the sort state of the grid. */
+/**
+ * Represents the sort state of the grid.
+ *
+ * @deprecated No longer used by the grid. Read `IgcGridLite.sortingExpressions` instead.
+ */
 export type SortState<T> = Map<Keys<T>, SortingExpression<T>>;
+
+/** A sorting expression completed with its column's options. */
+export interface ResolvedSort<T> {
+  key: Keys<T>;
+  direction: SortingDirection;
+  caseSensitive: boolean;
+  comparer: SortingExpression<T>['comparer'];
+}

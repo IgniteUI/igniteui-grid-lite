@@ -93,13 +93,18 @@ export default class IgcGridLiteHeader<T extends object> extends LitElement {
     super.update(props);
   }
 
+  /** The applied sort, if any. */
+  get #sort() {
+    return this.state.model.query.sorting.find((expr) => expr.key === this.column.field);
+  }
+
   /** `aria-sort` applies only to a sortable header. */
   #ariaSort(): string | null {
     if (!this.isSortable) {
       return null;
     }
 
-    return this.state.sorting.state.get(this.column.field)?.direction ?? 'none';
+    return this.#sort?.direction ?? 'none';
   }
 
   private _handleThemeChange() {
@@ -147,23 +152,23 @@ export default class IgcGridLiteHeader<T extends object> extends LitElement {
   #handleAutosize = () => this.resizeController.autosize(this.column, this);
 
   protected renderSortPart() {
-    const state = this.state.sorting.state.get(this.column.field);
+    const sort = this.#sort;
 
-    if (!state && !this.isSortable) {
+    if (!sort && !this.isSortable) {
       return nothing;
     }
 
     // Column position in the multi-sort order.
-    const position = Array.from(this.state.sorting.state.keys()).indexOf(this.column.field);
+    const position = sort ? this.state.model.query.sorting.indexOf(sort) : -1;
     const multiple = this.state.host.sortingOptions.mode === 'multiple';
-    const icon = state?.direction === 'descending' ? SORT_ICON_DESCENDING : SORT_ICON_ASCENDING;
+    const icon = sort?.direction === 'descending' ? SORT_ICON_DESCENDING : SORT_ICON_ASCENDING;
 
     return html`<span
-      part=${partMap({ action: true, sorted: !!state?.direction })}
+      part=${partMap({ action: true, sorted: !!sort?.direction })}
       @click=${this.isSortable ? this.#handleClick : nothing}
     >
       <igc-icon
-        part=${partMap({ 'sorting-action': !!state })}
+        part=${partMap({ 'sorting-action': !!sort })}
         data-sortIndex=${multiple && position > -1 ? position + 1 : nothing}
         name=${icon}
         collection="internal"

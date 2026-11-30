@@ -172,8 +172,6 @@ describe('Grid UI sort', () => {
         detail: {
           key: 'id',
           direction: 'ascending',
-          comparer: undefined,
-          caseSensitive: false,
         },
         cancelable: true,
       });
@@ -183,8 +181,6 @@ describe('Grid UI sort', () => {
         detail: {
           key: 'id',
           direction: 'ascending',
-          comparer: undefined,
-          caseSensitive: false,
         },
       });
 
@@ -200,8 +196,6 @@ describe('Grid UI sort', () => {
         detail: {
           key: 'id',
           direction: 'descending',
-          comparer: undefined,
-          caseSensitive: false,
         },
         cancelable: true,
       });
@@ -211,8 +205,6 @@ describe('Grid UI sort', () => {
         detail: {
           key: 'id',
           direction: 'descending',
-          comparer: undefined,
-          caseSensitive: false,
         },
       });
     });
@@ -297,8 +289,6 @@ describe('Grid UI sort', () => {
         detail: {
           key: 'id',
           direction: 'descending',
-          caseSensitive: false,
-          comparer: undefined,
         },
         cancelable: true,
       });

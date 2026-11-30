@@ -29,7 +29,8 @@ export class ResizeController<T extends object> {
   }
 
   #setWidth(column: ColumnConfiguration<T>, width: string) {
-    this._state.setColumnWidth(column.field, width);
+    // Width only: the header's column may lag the model mid-drag.
+    this._state.model.patchColumns([{ field: column.field, width }]);
   }
 
   /** The grid renders the indicator. Each header renders its `resizing` part. */
