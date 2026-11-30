@@ -1,6 +1,7 @@
 import { elementUpdated, expect, fixture, fixtureCleanup, html, nextFrame } from '@open-wc/testing';
 import { IgcVirtualScrollComponent } from 'igniteui-webcomponents';
 import type { TemplateResult } from 'lit';
+import type { IgcGridLiteColumn } from '../src/components/column.js';
 import { IgcGridLite } from '../src/components/grid.js';
 import { GRID_TAG } from '../src/internal/tags.js';
 
@@ -147,6 +148,18 @@ describe('Grid navigation', () => {
       await press(grid, 'ArrowLeft');
 
       expect(activeCell(grid)).to.eql({ row: 0, column: 'id' });
+    });
+
+    it('ArrowDown from a hidden active column lands on the first visible one', async () => {
+      const [grid] = await setup(gridTemplate());
+
+      await grid.navigateTo(0, { column: 'name', activate: true });
+      grid.querySelector<IgcGridLiteColumn>('igc-grid-lite-column:nth-of-type(2)')!.hidden = true;
+      await elementUpdated(grid);
+
+      await press(grid, 'ArrowDown');
+
+      expect(activeCell(grid)).to.eql({ row: 1, column: 'id' });
     });
 
     it('Initial position is the first visible column', async () => {

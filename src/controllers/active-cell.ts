@@ -10,8 +10,12 @@ export interface CellArea<T> {
 
 type Move = <T>(from: ActiveNode<T>, area: CellArea<T>) => ActiveNode<T>;
 
+/** A hidden or missing column lands on the first. */
 function toRow<T>(from: ActiveNode<T>, row: number, area: CellArea<T>): ActiveNode<T> {
-  return { ...from, row: clamp(row, 0, area.rows - 1) };
+  const { columns } = area;
+  const column = columns.includes(from.column) ? from.column : columns[0];
+
+  return { column, row: clamp(row, 0, area.rows - 1) };
 }
 
 /** Clamps at the visible ends. A hidden or missing column lands on the first. */

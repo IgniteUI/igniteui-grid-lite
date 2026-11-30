@@ -42,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The filter row's editor stayed open on a column that was hidden, removed or made non-filterable. It now closes.
 - Picking a unary condition after clearing the filter row's input stored the cleared term with it.
 - Removing a filter chip other than the edited one left focus on nothing. Focus now returns to the input.
+- ArrowUp, ArrowDown, Home and End kept a hidden or removed active column, so no cell showed as active and focus was lost. They now land on the first visible column, as ArrowLeft and ArrowRight do.
 
 ## [0.12.0] - 2026-11-16
 
