@@ -22,7 +22,7 @@
     "build": "npm run analyze && node scripts/build.js && npm run typedoc",
     "build:styles": "node scripts/build-styles.js",
     "build:tsc": "tsc",
-    "check:demo": "tsc -p demo",
+    "check:demo": "npm run build:styles && tsc -p demo",
     "dev:vite": "vite build",
     "format": "biome check --fix && npm run format:stylelint",
     "format:stylelint": "stylelint \"src/**/*.{scss,css}\" --fix --allow-empty-input",
