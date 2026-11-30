@@ -23,7 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **BREAKING:** The header's `state` property is removed, so header templates can no longer read the grid state through `ctx.parent.state`.
 - Headers, and their templates, re-render only when their column, sort, sort mode, resize or filter-editor state changes. Other headers no longer re-render on each pointer move of a resize.
 - The filter row re-renders only when its editor, the filters or the columns change. Sorting no longer re-renders it.
-- Moving the active cell updates only the rows it leaves and enters, not the whole grid.
+- Activating a cell no longer re-renders the grid itself.
+- **BREAKING:** `IgcGridLiteRow.activeNode` is replaced by `activeColumn`: the active column's key on the active row, `undefined` on the others.
 - A grid removed from the page and added back keeps its active cell.
 
 ### Deprecated
@@ -46,6 +47,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Removing a filter chip other than the edited one left focus on nothing. Focus now returns to the input.
 - ArrowUp, ArrowDown, Home and End kept a hidden or removed active column, so no cell showed as active and focus was lost. They now land on the first visible column, as ArrowLeft and ArrowRight do.
 - ArrowLeft and ArrowRight did nothing visible while the active row was scrolled out of view: nothing scrolled and nothing took focus. ArrowUp, ArrowDown, Home and End left a cell scrolled out horizontally off screen. Every key now scrolls the active cell into view.
+- After filtering left fewer rows than the active row index, ArrowLeft and ArrowRight kept that row, so no cell showed as active. They now move to the last row, as the other keys do.
+- `navigateTo(row, { activate: true })` without a column kept a hidden or removed active column, so no cell showed as active. It now uses the first visible column.
+- A key press still scrolling to its cell could scroll back after a later `navigateTo` call.
 
 ## [0.12.0] - 2026-11-16
 

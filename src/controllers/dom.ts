@@ -14,14 +14,6 @@ const SCROLLBAR_OFFSET_VAR = '--scrollbar-offset';
 /** Minimal scroll that shows the target. */
 const SCROLL_NEAREST: ScrollIntoViewOptions = { block: 'nearest' };
 
-/** The active column a row at `index` shows: only the active row has one. */
-export function activeColumnAt<T>(
-  node: ActiveNode<T> | undefined,
-  index: number
-): Keys<T> | undefined {
-  return node?.row === index ? node.column : undefined;
-}
-
 /**
  * Grid DOM access: render root queries, column track sizes, scrollbar offset, body focus,
  * and the active cell's scroll, focus and row marks.
@@ -129,7 +121,6 @@ class GridDOMController<T extends object> implements ReactiveController {
     await this.virtualizer?.scrollToIndex(index, SCROLL_NEAREST);
   }
 
-  /** No-op while the cell is not rendered. */
   public scrollToCell(node: ActiveNode<T>): void {
     this.#cell(node)?.scrollIntoView(SCROLL_NEAREST);
   }
@@ -155,15 +146,12 @@ class GridDOMController<T extends object> implements ReactiveController {
     }
   }
 
-  /**
-   * Updates the rendered rows leaving or entering the active state. The virtualizer
-   * does not re-render rows on a grid update. Rows rendered later read it themselves.
-   */
-  public markActive(previous: ActiveNode<T> | undefined, next: ActiveNode<T>): void {
-    for (const row of this.rows) {
-      if (row.index === previous?.row || row.index === next.row) {
-        row.activeColumn = activeColumnAt(next, row.index);
-      }
+  /** Writes to the rendered row, if any: a grid update doesn't re-render rows. */
+  public markActive(index: number, column: Keys<T> | undefined): void {
+    const row = this.#row(index);
+
+    if (row) {
+      row.activeColumn = column;
     }
   }
 

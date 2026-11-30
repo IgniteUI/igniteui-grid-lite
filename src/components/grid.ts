@@ -516,8 +516,8 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
   protected _renderRow!: VirtualScrollItemTemplate<T>;
 
   private _createRowRenderer(columns: ColumnConfiguration<T>[]): VirtualScrollItemTemplate<T> {
-    // Reads the active cell on each call: activation must not rebuild the renderer.
-    // `live`: the DOM layer also writes `activeColumn`. A recycled row must not keep it.
+    // Reads the active cell per call: activation must not rebuild the renderer.
+    // `live`: a recycled row must not keep a column `markActive` wrote.
     return ({ value, index, isLast }) => html`
       <igc-grid-lite-row
         part="row"

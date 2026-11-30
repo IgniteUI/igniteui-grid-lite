@@ -1,10 +1,16 @@
 import type { ActiveNode, GridHost, Keys, NavigateToOptions } from '../internal/types.js';
 import { clamp, visibleColumns } from '../internal/utils.js';
-import { activeColumnAt, type GridDOMController } from './dom.js';
+import type { GridDOMController } from './dom.js';
 import type { GridModel } from './model.js';
 
-/** What a reveal does once the row is rendered. */
 type Reveal = 'scroll' | 'focus';
+type Step = -1 | 0 | 1;
+
+/** The grid's view: its row count. */
+type RowSource<T extends object> = Pick<GridHost<T>, 'totalItems'>;
+
+/** A row, and a column when given. */
+type Target<T> = { readonly row: number; readonly column?: Keys<T> };
 
 /** What the movement rules see of the grid. */
 export interface CellArea<T> {
@@ -13,36 +19,40 @@ export interface CellArea<T> {
   readonly rows: number;
 }
 
-type Move = <T>(from: ActiveNode<T>, area: CellArea<T>) => ActiveNode<T>;
-
-/** A hidden or missing column lands on the first. */
-function toRow<T>(from: ActiveNode<T>, row: number, area: CellArea<T>): ActiveNode<T> {
-  const { columns } = area;
-  const column = columns.includes(from.column) ? from.column : columns[0];
-
-  return { column, row: clamp(row, 0, area.rows - 1) };
+/** A key's move: the next row from the current one, and a column step. */
+interface Move {
+  row(row: number, rows: number): number;
+  readonly step: Step;
 }
 
-/** Clamps at the visible ends. A hidden or missing column lands on the first. */
-function toColumn<T>(from: ActiveNode<T>, offset: -1 | 1, area: CellArea<T>): ActiveNode<T> {
-  const { columns } = area;
-  const index = clamp(columns.indexOf(from.column) + offset, 0, columns.length - 1);
+/** Keyed by `KeyboardEvent.key`. */
+const MOVES = {
+  ArrowDown: { row: (row) => row + 1, step: 0 },
+  ArrowUp: { row: (row) => row - 1, step: 0 },
+  Home: { row: () => 0, step: 0 },
+  End: { row: (_, rows) => rows - 1, step: 0 },
+  ArrowLeft: { row: (row) => row, step: -1 },
+  ArrowRight: { row: (row) => row, step: 1 },
+} satisfies Record<string, Move>;
 
-  return { ...from, column: columns[index] };
+type NavKey = keyof typeof MOVES;
+
+function isNavKey(key: string): key is NavKey {
+  return Object.hasOwn(MOVES, key);
 }
 
-const MOVES = new Map<string, Move>([
-  ['ArrowDown', (from, area) => toRow(from, from.row + 1, area)],
-  ['ArrowUp', (from, area) => toRow(from, from.row - 1, area)],
-  ['Home', (from, area) => toRow(from, 0, area)],
-  ['End', (from, area) => toRow(from, area.rows - 1, area)],
-  ['ArrowLeft', (from, area) => toColumn(from, -1, area)],
-  ['ArrowRight', (from, area) => toColumn(from, 1, area)],
-]);
+/** `step` columns from `column`, clamped. A hidden or missing column (index -1) lands on the first. */
+function columnFrom<T>(
+  columns: readonly Keys<T>[],
+  column: Keys<T> | undefined,
+  step: Step
+): Keys<T> | undefined {
+  const index = column === undefined ? -1 : columns.indexOf(column);
+  return columns[clamp(index + step, 0, columns.length - 1)];
+}
 
 /**
- * The cell `key` moves to. Without `from`, keys act from row 0, first column:
- * ArrowDown lands on row 1.
+ * The cell `key` moves to, clamped to the area. Without `from`, keys act from row 0, first column.
  *
  * @returns `undefined` for a key that doesn't move, or a grid without visible columns or rows.
  */
@@ -51,46 +61,51 @@ export function nextCell<T>(
   key: string,
   area: CellArea<T>
 ): ActiveNode<T> | undefined {
-  const move = MOVES.get(key);
-  const [first] = area.columns;
-
-  if (!move || first === undefined || area.rows === 0) {
+  if (!isNavKey(key) || area.rows === 0) {
     return undefined;
   }
 
-  return move(from ?? { column: first, row: 0 }, area);
+  const { row, step } = MOVES[key];
+  const start = from ?? { column: area.columns[0], row: 0 };
+  const column = columnFrom(area.columns, start.column, step);
+
+  if (column === undefined) {
+    return undefined;
+  }
+
+  return { column, row: clamp(row(start.row, area.rows), 0, area.rows - 1) };
 }
 
-/** The grid's active cell: clicks, keys and `navigateTo` in, scroll, focus and row marks out. */
+/** The grid's active cell. */
 export class ActiveCell<T extends object> {
-  readonly #host: Pick<GridHost<T>, 'totalItems'>;
+  readonly #host: RowSource<T>;
   readonly #model: GridModel<T>;
   readonly #dom: GridDOMController<T>;
 
-  /** Undefined until a click, a key or `navigateTo` activates a cell. */
+  /** Undefined until activation. */
   #node?: ActiveNode<T>;
 
-  constructor(
-    host: Pick<GridHost<T>, 'totalItems'>,
-    model: GridModel<T>,
-    dom: GridDOMController<T>
-  ) {
+  /** Bumped by each reveal and click. A pending reveal stops once it changed. */
+  #reveals = 0;
+
+  constructor(host: RowSource<T>, model: GridModel<T>, dom: GridDOMController<T>) {
     this.#host = host;
     this.#model = model;
     this.#dom = dom;
   }
 
-  /** The active column on `row`. Undefined on every other row. */
+  /** Undefined on every row but the active one. */
   public columnAt(row: number): Keys<T> | undefined {
-    return activeColumnAt(this.#node, row);
+    return this.#node?.row === row ? this.#node.column : undefined;
   }
 
   public click(node: ActiveNode<T>): void {
+    this.#reveals++;
     this.#set(node);
     this.#dom.focusCell(node);
   }
 
-  /** @returns Whether `key` moved the active cell. The caller then prevents its default. */
+  /** @returns Whether the grid handles `key`, also when it can't move further. */
   public press(key: string): boolean {
     const node = nextCell(this.#node, key, this.#area);
 
@@ -99,21 +114,21 @@ export class ActiveCell<T extends object> {
     }
 
     this.#set(node);
-    this.#reveal(node.row, node.column, 'focus');
+    this.#reveal(node, 'focus');
 
     return true;
   }
 
-  /** Scrolls without focus. Activation without a column keeps the active one, else the first. */
+  /** Scrolls without focus. */
   public async navigateTo(row: number, options?: NavigateToOptions<T>): Promise<void> {
     const { column, activate } = options ?? {};
-    const target = column ?? this.#node?.column ?? this.#area.columns[0];
+    const target = { row, column };
 
-    if (activate && target !== undefined) {
-      this.#set({ row, column: target });
+    if (activate) {
+      this.#activate(target);
     }
 
-    await this.#reveal(row, column, 'scroll');
+    await this.#reveal(target, 'scroll');
   }
 
   get #area(): CellArea<T> {
@@ -121,29 +136,45 @@ export class ActiveCell<T extends object> {
     return { columns, rows: this.#host.totalItems };
   }
 
-  #set(node: ActiveNode<T>): void {
-    const previous = this.#node;
+  /** Without a column, keeps the active one while visible, else the first visible. */
+  #activate({ row, column }: Target<T>): void {
+    const target = column ?? columnFrom(this.#area.columns, this.#node?.column, 0);
 
-    this.#node = node;
-    this.#dom.markActive(previous, node);
+    if (target !== undefined) {
+      this.#set({ row, column: target });
+    }
   }
 
-  /** Scrolls to the row, then, once it is rendered, to the cell. Without a column, only the row. */
-  async #reveal(row: number, column: Keys<T> | undefined, mode: Reveal): Promise<void> {
-    const active = this.#node;
+  #set(node: ActiveNode<T>): void {
+    const previous = this.#node;
+    this.#node = node;
+
+    for (const row of previous ? [previous.row, node.row] : [node.row]) {
+      this.#dom.markActive(row, this.columnAt(row));
+    }
+  }
+
+  /** Scrolls to the row, then, once it is rendered, to the cell. */
+  async #reveal({ row, column }: Target<T>, mode: Reveal): Promise<void> {
+    const reveal = ++this.#reveals;
 
     await this.#dom.scrollToRow(row);
-    await this.#dom.whenRendered(row);
 
-    // A newer activation replaced this one during the waits.
-    if (active !== this.#node || column === undefined) {
+    if (column === undefined) {
       return;
     }
 
-    this.#dom.scrollToCell({ row, column });
+    await this.#dom.whenRendered(row);
+
+    if (reveal !== this.#reveals) {
+      return;
+    }
+
+    const cell = { row, column };
+    this.#dom.scrollToCell(cell);
 
     if (mode === 'focus') {
-      this.#dom.focusCell({ row, column });
+      this.#dom.focusCell(cell);
     }
   }
 }

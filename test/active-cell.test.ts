@@ -6,6 +6,9 @@ type Item = { id: number; name: string; city: string };
 
 const area: CellArea<Item> = { columns: ['id', 'name', 'city'], rows: 4 };
 
+/** `name` hidden. */
+const visible: CellArea<Item> = { columns: ['id', 'city'], rows: 4 };
+
 function at(row: number, column: ActiveNode<Item>['column']): ActiveNode<Item> {
   return { row, column };
 }
@@ -38,11 +41,11 @@ describe('nextCell', () => {
 
     it('A row past the end comes back in range', () => {
       expect(nextCell(at(9, 'id'), 'ArrowUp', area)).to.eql(at(3, 'id'));
+      expect(nextCell(at(9, 'id'), 'ArrowRight', area)).to.eql(at(3, 'name'));
+      expect(nextCell(at(9, 'name'), 'ArrowLeft', area)).to.eql(at(3, 'id'));
     });
 
     it('A column not in the area lands on the first', () => {
-      const visible: CellArea<Item> = { columns: ['id', 'city'], rows: 4 };
-
       expect(nextCell(at(1, 'name'), 'ArrowDown', visible)).to.eql(at(2, 'id'));
       expect(nextCell(at(1, 'name'), 'ArrowUp', visible)).to.eql(at(0, 'id'));
       expect(nextCell(at(1, 'name'), 'Home', visible)).to.eql(at(0, 'id'));
@@ -68,15 +71,11 @@ describe('nextCell', () => {
     });
 
     it('Skips columns not in the area', () => {
-      const visible: CellArea<Item> = { columns: ['id', 'city'], rows: 4 };
-
       expect(nextCell(at(0, 'id'), 'ArrowRight', visible)).to.eql(at(0, 'city'));
       expect(nextCell(at(0, 'city'), 'ArrowLeft', visible)).to.eql(at(0, 'id'));
     });
 
     it('A column not in the area lands on the first', () => {
-      const visible: CellArea<Item> = { columns: ['id', 'city'], rows: 4 };
-
       expect(nextCell(at(2, 'name'), 'ArrowRight', visible)).to.eql(at(2, 'id'));
       expect(nextCell(at(2, 'name'), 'ArrowLeft', visible)).to.eql(at(2, 'id'));
     });
