@@ -444,6 +444,19 @@ describe('Grid properties (expressions resolve against columns)', () => {
     expect(sort.callCount).to.equal(0);
   });
 
+  it('re-applies the sort to data changed in place', async () => {
+    const grid = createGrid();
+    grid.data = [...items];
+    grid.sortingExpressions = [{ key: 'id', direction: 'descending' }];
+    await mount(grid);
+
+    grid.data.push({ id: 5, name: 'C' });
+    grid.requestUpdate('data');
+    await grid._pipelineComplete;
+
+    expect(grid.dataView.map((r) => r.id)).to.eql([5, 4, 3, 2, 1]);
+  });
+
   it('applies the column sort configuration to sorting set after render, before its column', async () => {
     const grid = createGrid();
     await mount(grid);

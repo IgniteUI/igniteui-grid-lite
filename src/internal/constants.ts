@@ -4,7 +4,6 @@ import type { ActiveNode, ColumnConfiguration } from './types.js';
 const columnKey = Symbol();
 const NON_EXISTING_COLUMN = Symbol();
 
-export const PIPELINE = 'pipeline';
 export const SORT_ICON_ASCENDING = 'arrow-upward' as const;
 export const SORT_ICON_DESCENDING = 'arrow-downward' as const;
 

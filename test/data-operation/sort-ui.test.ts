@@ -1,9 +1,10 @@
-import { expect } from '@open-wc/testing';
+import { expect, nextFrame, waitUntil } from '@open-wc/testing';
 import sinon from 'sinon';
 import { SORT_ICON_ASCENDING, SORT_ICON_DESCENDING } from '../../src/internal/constants.js';
 import type { Keys } from '../../src/internal/types.js';
 import type { SortingExpression } from '../../src/operations/sort/types.js';
 import GridTestFixture from '../utils/grid-fixture.js';
+import { deferredHook, type HookCall } from '../utils/pipeline-hooks.js';
 import data, { importanceComparer, type TestData } from '../utils/test-data.js';
 
 class SortFixture<T extends object> extends GridTestFixture<T> {
@@ -244,6 +245,27 @@ describe('Grid UI sort', () => {
       await TDD.sortHeader('id');
 
       expect(idOnSorted).to.equal(8);
+    });
+
+    it('`sorted` waits for the latest run when a newer sort supersedes it', async () => {
+      // Stands in for a remote sort - the test controls the response order.
+      const calls: HookCall<TestData>[] = [];
+      TDD.grid.dataPipelineConfiguration = { sort: deferredHook(calls) };
+
+      const idsOnSorted: number[] = [];
+      TDD.grid.addEventListener('sorted', () => idsOnSorted.push(TDD.grid.dataView[0].id));
+
+      // Ascending, then descending, both pending.
+      await TDD.sortHeader('id');
+      await TDD.sortHeader('id');
+
+      // The superseded run settles a frame early. Its view is dropped.
+      calls[0].resolve(calls[0].data);
+      await nextFrame();
+      calls[1].resolve(calls[1].data.reverse());
+      await waitUntil(() => idsOnSorted.length === 2);
+
+      expect(idsOnSorted).to.eql([8, 8]);
     });
 
     it('Canceling `sorting` leaves the sort state untouched', async () => {

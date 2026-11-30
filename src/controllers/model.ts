@@ -9,9 +9,6 @@ import type {
 } from '../operations/filter/types.js';
 import type { ResolvedSort, SortingExpression } from '../operations/sort/types.js';
 
-/** `'query'`: the resolved query changed, re-run the pipeline. `'render'`: anything else. */
-type ModelChange = 'query' | 'render';
-
 /** `'replace'` drops the stored sorting first. `'merge'` updates it per column. */
 type SortWrite = 'replace' | 'merge';
 
@@ -56,9 +53,9 @@ class GridModel<T extends object> {
   /** Entries warned about. Cleared once they resolve. */
   #warned = new WeakSet<StoredEntry<T>>();
 
-  readonly #onChange: (change: ModelChange) => void;
+  readonly #onChange: () => void;
 
-  constructor(onChange: (change: ModelChange) => void) {
+  constructor(onChange: () => void) {
     this.#onChange = onChange;
   }
 
@@ -213,8 +210,8 @@ class GridModel<T extends object> {
   }
 
   /**
-   * Re-derives the query and reports the change kind. Unchanged parts keep their identity:
-   * the grid resets the scroll only when `filtering` changes.
+   * Re-derives the query and notifies. Unchanged parts keep their identity: readers detect
+   * changes by it.
    */
   #commit(): void {
     const next = this.#derive();
@@ -228,13 +225,11 @@ class GridModel<T extends object> {
       ? previous.filtering
       : next.filtering;
 
-    if (sorting === previous.sorting && filtering === previous.filtering) {
-      this.#onChange('render');
-      return;
+    if (sorting !== previous.sorting || filtering !== previous.filtering) {
+      this.#query = { sorting, filtering };
     }
 
-    this.#query = { sorting, filtering };
-    this.#onChange('query');
+    this.#onChange();
   }
 
   /** Resolves every stored expression against the current columns. */
@@ -388,5 +383,5 @@ function sameGroup<T>(a: ResolvedFilterGroup<T>, b: ResolvedFilterGroup<T>): boo
   );
 }
 
-export type { ColumnPatch, FilterEntry, ModelChange, Query };
+export type { ColumnPatch, FilterEntry, Query };
 export { GridModel };

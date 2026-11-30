@@ -8,12 +8,12 @@ import { html, nothing, type PropertyValues } from 'lit';
 import { eventOptions, property, state } from 'lit/decorators.js';
 import { cache } from 'lit/directives/cache.js';
 import { styleMap } from 'lit/directives/style-map.js';
-import { createDataOperationsController } from '../controllers/data-operation.js';
 import { createDomController } from '../controllers/dom.js';
 import { activeNodeFor } from '../controllers/navigation.js';
+import { DataPipeline } from '../controllers/pipeline.js';
 import { createStateController } from '../controllers/state.js';
 import { addA11y, headerRowsFor } from '../internal/a11y.js';
-import { FOCUS_WITHIN, NO_SCROLL, PIPELINE } from '../internal/constants.js';
+import { FOCUS_WITHIN, NO_SCROLL } from '../internal/constants.js';
 import { COLUMN_UPDATE_CONTEXT, GRID_STATE_CONTEXT } from '../internal/context.js';
 import { getElementFromEventPath } from '../internal/element-from-event-path.js';
 import { EventEmitterBase } from '../internal/mixins/event-emitter.js';
@@ -159,7 +159,9 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
   protected readonly _stateController = createStateController(this, this._domController, () =>
     this._stateProvider.updateObservers()
   );
-  protected readonly _dataController = createDataOperationsController(this);
+  private readonly _pipeline = new DataPipeline<T>(this, (view) => {
+    this._dataState = view;
+  });
 
   protected readonly _stateProvider = new ContextProvider(this, {
     context: GRID_STATE_CONTEXT,
@@ -176,12 +178,10 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
   @state()
   protected _dataState: T[] = [];
 
-  /** Id of the latest pipeline run. */
-  private _pipelineEpoch = 0;
+  /** The pipeline input. A copy per data change: `requestUpdate('data')` after an in-place change runs it. */
+  private _source: T[] = [];
 
-  private _pipelineTask: Promise<void> = Promise.resolve();
-
-  /** The filters of the last pipeline run. */
+  /** The filters the scroll was last reset for. */
   private _filtering?: ResolvedFilterGroup<T>[];
 
   private get _model() {
@@ -193,9 +193,9 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
    *
    * @internal
    */
-  public get _pipelineComplete(): Promise<void> {
-    // Let a pending PIPELINE update install its task first.
-    return this.updateComplete.then(() => this._pipelineTask);
+  public get _pipelineComplete(): Promise<boolean> {
+    // A pending update starts the run. The view renders in the update after it.
+    return this.updateComplete.then(() => this._pipeline.settled).then(() => this.updateComplete);
   }
 
   @property({ type: Boolean, reflect: true, attribute: 'adopt-root-styles' })
@@ -326,46 +326,13 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
 
   @watch('data')
   protected dataChanged() {
-    this._dataState = [...this.data];
+    this._source = [...this.data];
+    this._dataState = this._source;
 
     // Before the first update the slot is empty: `firstUpdated` generates the columns.
     if (this.hasUpdated && !this._hasAssignedColumns()) {
       this._generateColumns();
     }
-
-    // Requested, not run: a query change in the same update shares the run.
-    this.requestUpdate(PIPELINE);
-  }
-
-  /**
-   * NOTE: `PIPELINE` equals this method's name, so `@watch` fires on each request.
-   * Renaming the method silently disables the pipeline.
-   */
-  @watch(PIPELINE)
-  protected pipeline(): void {
-    this._resetScroll();
-    this._pipelineTask = this._runPipeline();
-  }
-
-  /** Runs the data operations. Discards results superseded by a newer run. */
-  private async _runPipeline(): Promise<void> {
-    const epoch = ++this._pipelineEpoch;
-
-    try {
-      const state = await this._dataController.apply([...this.data], this._model.query);
-
-      if (epoch !== this._pipelineEpoch) {
-        return;
-      }
-
-      this._dataState = state;
-    } catch (e) {
-      // A failed hook keeps the previous data. Log it.
-      // biome-ignore lint/suspicious/noConsole: the pipeline hooks are user code; swallowing their errors hides bugs
-      console.error(e);
-    }
-
-    await this.updateComplete;
   }
 
   constructor() {
@@ -393,6 +360,13 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
       this._rowColumns = columns;
       this._renderRow = this._createRowRenderer(columns);
     }
+  }
+
+  /** After `willUpdate`, where a data change may change the query. */
+  protected override update(props: PropertyValues<this>): void {
+    this._resetScroll();
+    this._pipeline.run(this._source, this._model.query);
+    super.update(props);
   }
 
   protected override createRenderRoot(): HTMLElement | DocumentFragment {

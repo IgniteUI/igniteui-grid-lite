@@ -1,6 +1,6 @@
 import { expect } from '@open-wc/testing';
 import sinon from 'sinon';
-import { GridModel, type ModelChange } from '../src/controllers/model.js';
+import { GridModel } from '../src/controllers/model.js';
 import type { ColumnConfiguration } from '../src/internal/types.js';
 import { StringOperands } from '../src/operations/filter/operands/string.js';
 import type { FilterExpression } from '../src/operations/filter/types.js';
@@ -14,9 +14,9 @@ const NAME: ColumnConfiguration<Item> = { field: 'name' };
 const ID: ColumnConfiguration<Item> = { field: 'id', dataType: 'number' };
 
 function setup() {
-  const changes: ModelChange[] = [];
-  const model = new GridModel<Item>((change) => changes.push(change));
-  return { model, changes };
+  const listener = sinon.spy();
+  const model = new GridModel<Item>(listener);
+  return { model, listener };
 }
 
 /** Casts a condition name the key's data type does not offer. */
@@ -421,7 +421,7 @@ describe('GridModel', () => {
     });
   });
 
-  describe('Change kinds', () => {
+  describe('Change notification', () => {
     it('keeps the identity of the query part that did not change', () => {
       const { model } = setup();
       model.filter(
@@ -435,56 +435,66 @@ describe('GridModel', () => {
       expect(model.query.filtering).to.equal(filtering);
     });
 
-    it("reports 'query' when the resolved query changes", () => {
-      const { model, changes } = setup();
+    it('replaces the query object when the resolved query changes', () => {
+      const { model } = setup();
+      const query = model.query;
+
       model.sort([{ key: 'name', direction: 'ascending' }], 'merge');
 
-      expect(changes).to.eql(['query']);
+      expect(model.query).not.to.equal(query);
     });
 
-    it("reports 'render' for column changes the query ignores", () => {
-      const { model, changes } = setup();
+    it('keeps the query object for column changes the query ignores', () => {
+      const { model } = setup();
       model.setColumns([NAME]);
-      changes.length = 0;
+      const query = model.query;
 
       model.patchColumns([{ field: 'name', width: '100px', header: 'Name' }]);
       model.patchColumns([{ field: 'name', sortingCaseSensitive: true }]);
 
-      expect(changes).to.eql(['render', 'render']);
+      expect(model.query).to.equal(query);
     });
 
-    it("reports 'query' when a column change re-resolves an expression", () => {
-      const { model, changes } = setup();
+    it('replaces the query object when a column change re-resolves an expression', () => {
+      const { model } = setup();
       model.setColumns([NAME]);
       model.sort([{ key: 'name', direction: 'ascending' }], 'merge');
-      changes.length = 0;
+      const query = model.query;
 
       model.patchColumns([{ field: 'name', sortingCaseSensitive: true }]);
 
-      expect(changes).to.eql(['query']);
+      expect(model.query).not.to.equal(query);
     });
 
-    it("reports 'query' when an unresolved filter resolves", () => {
-      const { model, changes } = setup();
+    it('replaces the query object when an unresolved filter resolves', () => {
+      const { model } = setup();
+      const query = model.query;
       model.filter([{ key: 'name', condition: 'contains', searchTerm: 'a' }], 'append');
 
-      expect(changes).to.eql(['render']);
+      expect(model.query).to.equal(query);
 
       model.setColumns([NAME]);
 
-      expect(changes).to.eql(['render', 'query']);
+      expect(model.query).not.to.equal(query);
     });
 
-    it("reports 'render' for an identical rewrite and keeps the query object", () => {
-      const { model, changes } = setup();
+    it('keeps the query object for an identical rewrite', () => {
+      const { model } = setup();
       model.sort([{ key: 'name', direction: 'ascending' }], 'merge');
       const query = model.query;
-      changes.length = 0;
 
       model.sort([{ key: 'name', direction: 'ascending' }], 'replace');
 
-      expect(changes).to.eql(['render']);
       expect(model.query).to.equal(query);
+    });
+
+    it('calls the listener once per write, whether the query changed or not', () => {
+      const { model, listener } = setup();
+
+      model.sort([{ key: 'name', direction: 'ascending' }], 'merge');
+      model.sort([{ key: 'name', direction: 'ascending' }], 'replace');
+
+      expect(listener.callCount).to.equal(2);
     });
   });
 });

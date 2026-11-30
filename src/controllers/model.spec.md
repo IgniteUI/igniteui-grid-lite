@@ -20,7 +20,7 @@ flowchart TD
 
   writers -->|write| columns
   writers -->|write| expressions
-  derive -->|"onChange('query' or 'render')"| grid["Grid<br/>'query': run the pipeline, then render<br/>'render': render only"]
+  derive -->|onChange| grid["Grid<br/>renders, and runs the pipeline<br/>on a new query object"]
   query -->|read| readers[Data pipeline, headers, filter row]
 ```
 
@@ -28,9 +28,8 @@ How it works:
 
 1. **Every write stores its input.** Columns get their defaults applied. Expressions are copied and frozen exactly as given.
 2. **After every write, the model rebuilds the query from scratch.** For each expression it finds the column, fills in the options the expression omits, and turns condition names into operations. A filter expression that can't become an operation is left out.
-3. **It compares the new query with the previous one, field by field.**
-   - If they differ, the new query replaces the old one and the listener gets `'query'`.
-   - Otherwise the old query object stays and the listener gets `'render'`.
+3. **It compares the new query with the previous one, field by field.** If they differ, the new query replaces the old one. Otherwise the old query object stays.
+4. **It calls the listener,** either way.
 
 `StateController` creates the model, exposes it as `state.model`, and turns each change into a grid update.
 
@@ -156,21 +155,18 @@ The filter row edits a draft linked to its entry. The draft holds the operation;
 
 ## Change notification
 
-Every write calls the listener once, with one of the kinds below. A write the model ignores, such as `modify` or `remove` on a stale entry, calls nothing.
+Every write calls the listener once, with no arguments. A write the model ignores, such as `modify` or `remove` on a stale entry, calls nothing. The grid re-renders on every call.
 
-- `'query'`: the resolved query differs from before. The grid runs the data pipeline, then renders.
-- `'render'`: the query is unchanged. The grid renders only.
+The `query` object tells what changed: it is replaced only when the resolved query differs from before. The data pipeline compares it by identity and runs only on a new one. See `pipeline.spec.md`.
 
-| Write | Kind |
+| Write | `query` object |
 |---|---|
-| Add a sort, change a filter's search term | `'query'` |
-| Change a column's case sensitivity while it is sorted or filtered | `'query'` |
-| Configure the column an unresolved filter was waiting for | `'query'` |
-| Change width, visibility, header or templates | `'render'` |
-| Change a column's case sensitivity while it is neither sorted nor filtered | `'render'` |
-| Set exactly the same expressions again | `'render'` |
-
-A column or expression write therefore re-runs remote data hooks only when the query really changed. Assigning `data` always runs the pipeline, before the first render too, and shares the run with a query change in the same update.
+| Add a sort, change a filter's search term | new |
+| Change a column's case sensitivity while it is sorted or filtered | new |
+| Configure the column an unresolved filter was waiting for | new |
+| Change width, visibility, header or templates | same |
+| Change a column's case sensitivity while it is neither sorted nor filtered | same |
+| Set exactly the same expressions again | same |
 
 The grid resets the scroll position whenever `query.filtering` changes, and only then.
 
@@ -179,7 +175,7 @@ The grid resets the scroll position whenever `query.filtering` changes, and only
 These stay in `SortController`, `FilterController` and the grid:
 - The cancelable `sorting` and `filtering` events, and `sorted` and `filtered`.
 - UI rules: the header click direction cycle, single or multiple sort mode, the filter row's default expression.
-- Pipeline scheduling and rendering.
+- Running the data pipeline, and rendering. See `pipeline.spec.md`.
 
 ## Design decisions
 
@@ -191,7 +187,7 @@ These stay in `SortController`, `FilterController` and the grid:
 | Keep an unknown condition name without effect, and warn | Throw | A column change can make a name invalid. There is no caller there to throw to, and one rule covers both paths. |
 | Read back as given | Read back resolved | One shape for every expression. State can be saved and restored, because string conditions stay serializable. |
 | Entries as handles | A public `id`, or an index | An `id` adds public surface. An index breaks when an event listener changes state mid-action. |
-| One listener with a change kind | Each write returns what to do | Callers would again each have to remember the consequences. |
+| One listener, no arguments | Each write returns what to do | Callers would again each have to remember the consequences. The `query` object's identity already tells whether the query changed. |
 | No events or UI rules | The model emits events | Keeps the model free of the DOM and testable on its own. |
 
 ## Known limitations
