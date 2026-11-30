@@ -23,7 +23,7 @@ export default class FilterDataOperation<T extends object> extends DataOperation
     return ands.every((expr) => this.resolveFilter(record, expr));
   }
 
-  /** `groups` hold resolved expressions only: one per filtered column, never empty. */
+  /** One group per filtered column, never empty. */
   public apply(data: T[], groups: ResolvedFilterGroup<T>[]): T[] {
     if (groups.length === 0) {
       return data;

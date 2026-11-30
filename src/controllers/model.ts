@@ -1,6 +1,7 @@
-import type { ColumnConfiguration, Keys } from '../internal/types.js';
-import { createColumnConfiguration, getFilterOperandsFor, isString } from '../internal/utils.js';
+import type { BaseColumnConfiguration, ColumnConfiguration, Keys } from '../internal/types.js';
+import { createColumnConfiguration, isString, resolveCondition } from '../internal/utils.js';
 import type {
+  FilterCriteria,
   FilterExpression,
   FilterOperation,
   ResolvedFilter,
@@ -8,11 +9,7 @@ import type {
 } from '../operations/filter/types.js';
 import type { ResolvedSort, SortingExpression } from '../operations/sort/types.js';
 
-/**
- * What a change means for the grid:
- *  - `'query'`  - the resolved query changed: re-run the data pipeline.
- *  - `'render'` - anything else (width, visibility, header, an identical rewrite).
- */
+/** `'query'`: the resolved query changed, re-run the pipeline. `'render'`: anything else. */
 type ModelChange = 'query' | 'render';
 
 /** `'replace'` drops the stored sorting first. `'merge'` updates it per column. */
@@ -23,51 +20,41 @@ type FilterWrite = 'replace' | 'append';
 
 type ExpressionKind = 'sort' | 'filter';
 
-/** Column options to change. Matched by `field`: a patch without one matches no column. */
-type ColumnPatch<T extends object> = Partial<ColumnConfiguration<T>>;
+/** Column options to change, matched by `field`. */
+type ColumnPatch<T extends object> = Pick<BaseColumnConfiguration<T>, 'field'> &
+  Partial<BaseColumnConfiguration<T>>;
 
-/** The sorting and filter expressions that shape the view, resolved against the columns. */
+/** The resolved sorting and filter expressions. */
 interface Query<T> {
   sorting: ResolvedSort<T>[];
   filtering: ResolvedFilterGroup<T>[];
 }
 
-/** A resolved filter expression of a column. The handle for `modify` and `remove`. */
+/** A stored filter expression: the handle for `modify` and `remove`. Stable across changes. */
 interface FilterEntry<T> {
   readonly expression: Readonly<FilterExpression<T>>;
-  readonly resolved: ResolvedFilter<T>;
+  /** Undefined while unresolved. */
+  readonly resolved?: ResolvedFilter<T>;
 }
 
-/** A stored filter expression. Its identity is the entry handle. */
-interface FilterRecord<T> {
-  expression: Readonly<FilterExpression<T>>;
-  resolved?: ResolvedFilter<T>;
-}
+/** The model's own, writable view of an entry. */
+type StoredEntry<T> = { -readonly [K in keyof FilterEntry<T>]: FilterEntry<T>[K] };
 
-/** Every column option, read off the defaults. A patch copies only these. */
+/** The criteria of a filter expression that names none. */
+const DEFAULT_CRITERIA: FilterCriteria = 'and';
+
+/** Column option names, read off the defaults. */
 const COLUMN_KEYS = Object.keys(createColumnConfiguration<Record<string, unknown>>({}));
 
-/**
- * Holds the columns and the sorting and filter expressions as the user gave them,
- * and derives the query from both.
- *
- * @remarks
- * See `model.spec.md` next to this file for the rules and the rejected alternatives.
- *
- * ```
- *  columns ─────┐
- *               ├─► derive ─► query ─► onChange('query' | 'render')
- *  expressions ─┘    (on every write)
- * ```
- */
+/** Holds the columns and the expressions as given, and derives the query. See `model.spec.md`. */
 class GridModel<T extends object> {
   #columns: ColumnConfiguration<T>[] = [];
   #sorting = new Map<Keys<T>, Readonly<SortingExpression<T>>>();
-  #filters = new Map<Keys<T>, FilterRecord<T>[]>();
+  #filters = new Map<Keys<T>, StoredEntry<T>[]>();
   #query: Query<T> = { sorting: [], filtering: [] };
 
-  /** Records already warned about. Cleared when they resolve again. */
-  #warned = new WeakSet<FilterRecord<T>>();
+  /** Entries warned about. Cleared once they resolve. */
+  #warned = new WeakSet<StoredEntry<T>>();
 
   readonly #onChange: (change: ModelChange) => void;
 
@@ -75,37 +62,37 @@ class GridModel<T extends object> {
     this.#onChange = onChange;
   }
 
-  /** Defaults applied. A new array on every change: consumers dirty-check by identity. */
+  /** Defaults applied. A new array per change. */
   public get columns(): ColumnConfiguration<T>[] {
     return this.#columns;
   }
 
-  /** The sorting expressions as given. Copies. */
+  /** As given. Copies. */
   public get sorting(): SortingExpression<T>[] {
     return Array.from(this.#sorting.values(), (expr) => ({ ...expr }) as SortingExpression<T>);
   }
 
-  /** The filter expressions as given, unresolved ones included. Copies. */
+  /** As given, unresolved included. Copies. */
   public get filtering(): FilterExpression<T>[] {
-    return Array.from(this.#filters.values()).flatMap((records) =>
-      records.map((record) => ({ ...record.expression }) as FilterExpression<T>)
+    return Array.from(this.#filters.values()).flatMap((entries) =>
+      entries.map((entry) => ({ ...entry.expression }) as FilterExpression<T>)
     );
   }
 
-  /** The resolved query. The same object until it changes. */
+  /** The same object until it changes. */
   public get query(): Query<T> {
     return this.#query;
   }
 
+  /** Replaces all columns. */
   public setColumns(configs: Partial<ColumnConfiguration<T>>[]): void {
     this.#columns = configs.map((config) => createColumnConfiguration(config));
     this.#commit();
   }
 
-  /** Merges each patch into the column with its `field`. Patches for unknown fields are ignored. */
+  /** Patches for unknown fields are ignored. */
   public patchColumns(patches: ColumnPatch<T>[]): void {
-    // NOTE: Write in place first. Holders of the current array (header row, DOM
-    // controller) must see the new objects this cycle, not the next.
+    // Write in place first: holders of the current array must see the new objects this cycle.
     for (const patch of patches) {
       const index = this.#columns.findIndex((column) => column.field === patch.field);
 
@@ -123,6 +110,7 @@ class GridModel<T extends object> {
     this.#commit();
   }
 
+  /** Stores the expressions as given. */
   public sort(expressions: SortingExpression<T>[], write: SortWrite): void {
     if (write === 'replace') {
       this.#sorting.clear();
@@ -142,21 +130,19 @@ class GridModel<T extends object> {
     this.#commit();
   }
 
-  public filter(expressions: FilterExpression<T>[], write: FilterWrite): void {
+  /** Stores the expressions as given. Returns their new entries, in order. */
+  public filter(expressions: FilterExpression<T>[], write: FilterWrite): FilterEntry<T>[] {
     if (write === 'replace') {
       this.#filters.clear();
     }
 
-    for (const expression of expressions) {
-      const records = this.#filters.get(expression.key) ?? [];
-      records.push({ expression: Object.freeze({ ...expression }) });
-      this.#filters.set(expression.key, records);
-    }
+    const added = expressions.map((expression) => this.#add(expression));
 
     this.#commit();
+    return added;
   }
 
-  /** Removes the expressions of one column, or of all columns. */
+  /** One column's expressions, or all. */
   public clear(kind: ExpressionKind, key?: Keys<T>): void {
     const store = kind === 'sort' ? this.#sorting : this.#filters;
 
@@ -169,38 +155,42 @@ class GridModel<T extends object> {
     this.#commit();
   }
 
-  /** The resolved filter expressions of a column. Each is stable across changes. */
+  /** The column's entries, unresolved included. */
   public entries(key: Keys<T>): FilterEntry<T>[] {
-    return (this.#filters.get(key) ?? []).filter(
-      (record): record is FilterEntry<T> => record.resolved !== undefined
-    );
+    return [...(this.#filters.get(key) ?? [])];
   }
 
-  /** Replaces the expression behind an entry. The entry keeps its identity and its column. */
-  public modify(entry: FilterEntry<T>, expression: FilterExpression<T>): void {
-    const record = this.#find(entry);
+  /** Whether the entry is still stored. */
+  public has(entry: FilterEntry<T>): boolean {
+    return this.#find(entry) !== undefined;
+  }
 
-    if (!record) {
+  /** The entry keeps its identity and its column. Stale entries are ignored. */
+  public modify(entry: FilterEntry<T>, expression: FilterExpression<T>): void {
+    const stored = this.#find(entry);
+
+    if (!stored) {
       return;
     }
 
-    record.expression = Object.freeze({ ...expression, key: record.expression.key });
-    this.#warned.delete(record);
+    stored.expression = Object.freeze({ ...expression, key: stored.expression.key });
+    this.#warned.delete(stored);
     this.#commit();
   }
 
+  /** Stale entries are ignored. */
   public remove(entry: FilterEntry<T>): void {
-    const record = this.#find(entry);
+    const stored = this.#find(entry);
 
-    if (!record) {
+    if (!stored) {
       return;
     }
 
-    const { key } = record.expression;
-    const records = this.#filters.get(key)!.filter((each) => each !== record);
+    const { key } = stored.expression;
+    const entries = this.#filters.get(key)!.filter((each) => each !== stored);
 
-    if (records.length > 0) {
-      this.#filters.set(key, records);
+    if (entries.length > 0) {
+      this.#filters.set(key, entries);
     } else {
       this.#filters.delete(key);
     }
@@ -208,41 +198,64 @@ class GridModel<T extends object> {
     this.#commit();
   }
 
-  /** The stored record behind an entry. Undefined once removed or cleared. */
-  #find(entry: FilterEntry<T>): FilterRecord<T> | undefined {
-    return this.#filters.get(entry.expression.key)?.find((record) => record === entry);
+  #add(expression: FilterExpression<T>): StoredEntry<T> {
+    const entry: StoredEntry<T> = { expression: Object.freeze({ ...expression }) };
+    const entries = this.#filters.get(expression.key) ?? [];
+
+    entries.push(entry);
+    this.#filters.set(expression.key, entries);
+    return entry;
   }
 
-  /** Re-derives the query and reports what the write changed. */
-  #commit(): void {
-    const query = this.#derive();
-    const change: ModelChange = sameQuery(this.#query, query) ? 'render' : 'query';
+  /** Undefined once removed. */
+  #find(entry: FilterEntry<T>): StoredEntry<T> | undefined {
+    return this.#filters.get(entry.expression.key)?.find((each) => each === entry);
+  }
 
-    if (change === 'query') {
-      this.#query = query;
+  /**
+   * Re-derives the query and reports the change kind. Unchanged parts keep their identity:
+   * the grid resets the scroll only when `filtering` changes.
+   */
+  #commit(): void {
+    const next = this.#derive();
+    const previous = this.#query;
+
+    const sorting = sameList(previous.sorting, next.sorting, sameSort)
+      ? previous.sorting
+      : next.sorting;
+
+    const filtering = sameList(previous.filtering, next.filtering, sameGroup)
+      ? previous.filtering
+      : next.filtering;
+
+    if (sorting === previous.sorting && filtering === previous.filtering) {
+      this.#onChange('render');
+      return;
     }
 
-    this.#onChange(change);
+    this.#query = { sorting, filtering };
+    this.#onChange('query');
   }
 
+  /** Resolves every stored expression against the current columns. */
   #derive(): Query<T> {
     const sorting = Array.from(this.#sorting.values(), (expr) => this.#resolveSort(expr));
     const filtering: ResolvedFilterGroup<T>[] = [];
 
-    for (const [key, records] of this.#filters) {
+    for (const [key, entries] of this.#filters) {
       const group: ResolvedFilterGroup<T> = { key, ands: [], ors: [] };
 
-      for (const record of records) {
-        record.resolved = this.#resolveFilter(record);
+      for (const entry of entries) {
+        entry.resolved = this.#resolveFilter(entry);
 
-        if (!record.resolved) {
+        if (!entry.resolved) {
           continue;
         }
 
-        (record.resolved.criteria === 'or' ? group.ors : group.ands).push(record.resolved);
+        (entry.resolved.criteria === 'or' ? group.ors : group.ands).push(entry.resolved);
       }
 
-      // Only unresolved expressions: the column does not filter.
+      // Only unresolved expressions: no group.
       if (group.ands.length > 0 || group.ors.length > 0) {
         filtering.push(group);
       }
@@ -251,11 +264,12 @@ class GridModel<T extends object> {
     return { sorting, filtering };
   }
 
+  /** The column whose field is `key`, if configured. */
   #column(key: Keys<T>): ColumnConfiguration<T> | undefined {
     return this.#columns.find((column) => column.field === key);
   }
 
-  /** Options set on the expression win. Omitted ones follow the column, if any. */
+  /** Expression options win. Omitted ones follow the column. */
   #resolveSort(expression: Readonly<SortingExpression<T>>): ResolvedSort<T> {
     const column = this.#column(expression.key);
 
@@ -267,10 +281,10 @@ class GridModel<T extends object> {
     };
   }
 
-  #resolveFilter(record: FilterRecord<T>): ResolvedFilter<T> | undefined {
-    const { expression } = record;
+  #resolveFilter(entry: StoredEntry<T>): ResolvedFilter<T> | undefined {
+    const { expression } = entry;
     const column = this.#column(expression.key);
-    const condition = this.#condition(record, column);
+    const condition = this.#condition(entry, column);
 
     if (!condition) {
       return undefined;
@@ -280,58 +294,55 @@ class GridModel<T extends object> {
       key: expression.key,
       condition,
       searchTerm: expression.searchTerm,
-      criteria: expression.criteria ?? 'and',
+      criteria: expression.criteria ?? DEFAULT_CRITERIA,
       caseSensitive: expression.caseSensitive ?? column?.filteringCaseSensitive ?? false,
     };
   }
 
-  /**
-   * The operation behind a condition. An operation runs without a column. A name needs
-   * the column's data type: `'contains'` resolves on a `string` column, not on a `number` one.
-   */
+  /** An operation runs as is. A name needs a column whose data type offers it. */
   #condition(
-    record: FilterRecord<T>,
+    entry: StoredEntry<T>,
     column?: ColumnConfiguration<T>
   ): FilterOperation<unknown> | undefined {
-    const { condition } = record.expression;
+    const { condition } = entry.expression;
 
     if (!isString(condition)) {
       return condition as FilterOperation<unknown>;
     }
 
-    // Waiting for its column is expected: stay silent.
+    // Waiting for the column is normal: no warning.
     if (!column) {
       return undefined;
     }
 
-    const operation = operationFor(column, condition);
+    const operation = resolveCondition(column, condition);
 
     if (operation) {
-      this.#warned.delete(record);
+      this.#warned.delete(entry);
       return operation;
     }
 
-    this.#warnOnce(record, column);
+    this.#warnOnce(entry, column);
     return undefined;
   }
 
-  /** The column exists but lacks the condition: likely a caller bug. Warn once per record. */
-  #warnOnce(record: FilterRecord<T>, column: ColumnConfiguration<T>): void {
-    if (this.#warned.has(record)) {
+  /** The column lacks the name: likely a caller bug. */
+  #warnOnce(entry: StoredEntry<T>, column: ColumnConfiguration<T>): void {
+    if (this.#warned.has(entry)) {
       return;
     }
 
-    this.#warned.add(record);
+    this.#warned.add(entry);
 
     // biome-ignore lint/suspicious/noConsole: the expression is user input that silently does nothing
     console.warn(
-      `Filter condition '${String(record.expression.condition)}' is not available for the ` +
+      `Filter condition '${String(entry.expression.condition)}' is not available for the ` +
         `'${column.dataType}' column '${String(column.field)}'. The expression has no effect.`
     );
   }
 }
 
-/** Copies the column options present on a patch. A column element carries them as accessors. */
+/** Options present on the patch. Column elements carry them as accessors. */
 function pickOptions<T extends object>(patch: ColumnPatch<T>): Partial<ColumnConfiguration<T>> {
   const options: Record<string, unknown> = {};
 
@@ -344,19 +355,12 @@ function pickOptions<T extends object>(patch: ColumnPatch<T>): Partial<ColumnCon
   return options as Partial<ColumnConfiguration<T>>;
 }
 
-/** Own keys only: `'toString'` is not a condition. */
-function operationFor<T extends object>(
-  column: ColumnConfiguration<T>,
-  name: string
-): FilterOperation<unknown> | undefined {
-  const operands = getFilterOperandsFor(column) as Record<string, FilterOperation<unknown>>;
-  return Object.hasOwn(operands, name) ? operands[name] : undefined;
-}
-
+/** Same length, pairwise `same`. */
 function sameList<U>(a: U[], b: U[], same: (x: U, y: U) => boolean): boolean {
   return a.length === b.length && a.every((each, index) => same(each, b[index]));
 }
 
+/** Equal in every field the sort operation reads. */
 function sameSort<T>(a: ResolvedSort<T>, b: ResolvedSort<T>): boolean {
   return (
     a.key === b.key &&
@@ -366,6 +370,7 @@ function sameSort<T>(a: ResolvedSort<T>, b: ResolvedSort<T>): boolean {
   );
 }
 
+/** Equal in every field the filter operation reads. */
 function sameFilter<T>(a: ResolvedFilter<T>, b: ResolvedFilter<T>): boolean {
   return (
     a.key === b.key &&
@@ -376,14 +381,11 @@ function sameFilter<T>(a: ResolvedFilter<T>, b: ResolvedFilter<T>): boolean {
   );
 }
 
+/** Same column, same `and` and `or` lists. */
 function sameGroup<T>(a: ResolvedFilterGroup<T>, b: ResolvedFilterGroup<T>): boolean {
   return (
     a.key === b.key && sameList(a.ands, b.ands, sameFilter) && sameList(a.ors, b.ors, sameFilter)
   );
-}
-
-function sameQuery<T>(a: Query<T>, b: Query<T>): boolean {
-  return sameList(a.sorting, b.sorting, sameSort) && sameList(a.filtering, b.filtering, sameGroup);
 }
 
 export type { ColumnPatch, FilterEntry, ModelChange, Query };

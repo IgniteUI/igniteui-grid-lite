@@ -4,7 +4,6 @@ import type IgcGridLiteHeader from '../components/header.js';
 import { MIN_COL_RESIZE_WIDTH } from '../internal/constants.js';
 import type { ColumnConfiguration, Keys } from '../internal/types.js';
 import type { GridDOMController } from './dom.js';
-import type { ColumnPatch } from './model.js';
 import type { StateController } from './state.js';
 
 export class ResizeController<T extends object> {
@@ -30,8 +29,8 @@ export class ResizeController<T extends object> {
   }
 
   #setWidth(column: ColumnConfiguration<T>, width: string) {
-    // Only the width changes. The header's column object may lag the model mid-drag.
-    this._state.model.patchColumns([{ field: column.field, width } as ColumnPatch<T>]);
+    // Width only: the header's column may lag the model mid-drag.
+    this._state.model.patchColumns([{ field: column.field, width }]);
   }
 
   /** The grid renders the indicator. Each header renders its `resizing` part. */

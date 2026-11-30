@@ -54,7 +54,9 @@ grid.filterExpressions = [{ key: 'name', condition: 'contains', searchTerm: 'a' 
 grid.filterExpressions; // [{ key: 'name', condition: 'contains', searchTerm: 'a' }]
 ```
 
-Resolved values never leak into what the caller reads back. The grid's `sorting`, `filtering` and `filtered` event payloads follow the same rule.
+Resolved values never leak into what the caller reads back. The grid's `sorting`, `filtering` and `filtered` event payloads follow the same rule. Filter expressions read back grouped by column, in the order the columns were first filtered.
+
+The filter row writes the same shape as the API: it stores conditions by name and leaves `caseSensitive` and `criteria` out, so its filters follow the column like any other.
 
 ## Resolution
 
@@ -94,12 +96,12 @@ A filter expression is unresolved when its condition is a name and the model can
 | Situation | Example | Warning |
 |---|---|---|
 | The column does not exist yet | `{ key: 'name', condition: 'contains' }` before `name` is configured | none. Waiting is normal. |
-| The column's data type lacks the name | `{ key: 'id', condition: 'contains' }` on a `number` column | `console.warn`, once |
+| The column's data type lacks the name | `{ key: 'id', condition: 'contains' }` on a `number` column | `console.warn`, once per stored expression |
 
 An unresolved expression:
 - is kept and read back by `filterExpressions`
 - has no effect on the view
-- is not shown in the filter row
+- is not shown in the filter row, though its Reset removes it with the column's other filters
 - resolves by itself when the column arrives, or when its data type changes to one that offers the name
 
 Only an own property of the operand set counts as a condition. `'toString'` is never one.
@@ -114,8 +116,8 @@ Sorting expressions are never unresolved. A sort reads values straight from the 
 | `patchColumns(patches)` | Merges each patch into the column with the same `field`. Only options present on the patch change. Unknown fields are ignored. |
 | `sort(exprs, 'replace')` | Replaces all sorting. |
 | `sort(exprs, 'merge')` | Merges each expression into the stored one for its column, or adds it at the end. |
-| `filter(exprs, 'replace')` | Replaces all filters. |
-| `filter(exprs, 'append')` | Adds the expressions after the column's existing ones. |
+| `filter(exprs, 'replace')` | Replaces all filters. Returns the new entries. |
+| `filter(exprs, 'append')` | Adds the expressions after the column's existing ones. Returns the new entries. |
 | `clear('sort' \| 'filter', key?)` | Removes one column's expressions, or all. |
 | `modify(entry, expr)` | Replaces one stored filter expression. Its column stays the same. |
 | `remove(entry)` | Removes one stored filter expression. |
@@ -131,27 +133,30 @@ The column array is replaced on every change, so consumers can detect changes by
 | `columns` | The columns, defaults applied. |
 | `sorting` | Sorting expressions as given, in order. |
 | `filtering` | Filter expressions as given, grouped by column, unresolved included. |
-| `query` | The resolved query. The same object until it changes. A column's position in `query.sorting` is its sort order. |
-| `entries(key)` | The column's resolved filter expressions, as entries. |
+| `query` | The resolved query. The same object until it changes, and so is each of its `sorting` and `filtering` parts. A column's position in `query.sorting` is its sort order. |
+| `entries(key)` | The column's filter expressions as entries, unresolved included. |
+| `has(entry)` | Whether the entry is still stored. |
 
 ## Filter entries
 
-A column can hold several filter expressions. The filter row needs to point at one of them to edit, remove or select it. `entries(key)` returns one entry per resolved expression:
+A column can hold several filter expressions. The filter row needs to point at one of them to edit, remove or select it. `entries(key)` and `filter()` return one entry per stored expression:
 
 ```ts
 const [entry] = model.entries('name');
 entry.expression; // as given, frozen
-entry.resolved;   // as resolved now
+entry.resolved;   // as resolved now, undefined while unresolved
 
 model.modify(entry, { ...entry.expression, searchTerm: 'b' });
 model.remove(entry);
 ```
 
-An entry is stable: the same object across every write until it is removed. An entry that is no longer stored is ignored by `modify` and `remove`. Drafts in the filter row are never entries; committing a draft stores a copy.
+An entry is stable: the same object across every write until it is removed. An entry that is no longer stored is ignored by `modify` and `remove`.
+
+The filter row edits a draft linked to its entry. The draft holds the operation; committing stores a copy with the condition's name, and the draft then follows the stored entry. The filter row shows only resolved entries.
 
 ## Change notification
 
-Every write calls the listener once, with one of:
+Every write calls the listener once, with one of the kinds below. A write the model ignores, such as `modify` or `remove` on a stale entry, calls nothing.
 
 - `'query'`: the resolved query differs from before. The grid runs the data pipeline, then renders.
 - `'render'`: the query is unchanged. The grid renders only.
@@ -165,7 +170,9 @@ Every write calls the listener once, with one of:
 | Change a column's case sensitivity while it is neither sorted nor filtered | `'render'` |
 | Set exactly the same expressions again | `'render'` |
 
-A column or expression write therefore re-runs remote data hooks only when the query really changed. Assigning `data` still always runs the pipeline.
+A column or expression write therefore re-runs remote data hooks only when the query really changed. Assigning `data` always runs the pipeline, before the first render too, and shares the run with a query change in the same update.
+
+The grid resets the scroll position whenever `query.filtering` changes, and only then.
 
 ## Not in the model
 
@@ -189,9 +196,11 @@ These stay in `SortController`, `FilterController` and the grid:
 
 ## Known limitations
 
-- Column patches match by `field`. Changing `field` on a column element doesn't reach the model.
+- Column patches match by `field`. Changing `field` on a column element doesn't reach the model; if the new field names another column, that column takes the element's options.
+- Remote data hooks read `filterExpressions`, which includes unresolved expressions, but adding or removing one does not run them. A remote filter on a field that is not a column never runs.
 
 ## Tests
 
 - `test/model.test.ts`: the rules above, through the model's interface. No DOM.
-- `test/grid.properties.test.ts`, "expressions resolve against current columns": the same rules through the grid's public interface.
+- `test/grid.properties.test.ts`, "expressions resolve against columns": the same rules through the grid's public interface, including when remote data hooks run.
+- `test/data-operation/filter-ui.test.ts`, "Stored expressions": the filter row's side of the rules.

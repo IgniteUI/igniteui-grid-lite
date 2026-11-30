@@ -1,7 +1,7 @@
 import type { GridHost } from '../internal/types.js';
 import FilterDataOperation from '../operations/filter.js';
 import SortDataOperation from '../operations/sort.js';
-import type { StateController } from './state.js';
+import type { Query } from './model.js';
 
 class DataOperationsController<T extends object> {
   protected sorting = new SortDataOperation<T>();
@@ -9,10 +9,9 @@ class DataOperationsController<T extends object> {
 
   constructor(protected host: GridHost<T>) {}
 
-  public async apply(data: T[], state: StateController<T>) {
+  public async apply(data: T[], query: Query<T>) {
     // A hook, when configured, replaces the built-in operation.
     const { filter, sort } = this.host.dataPipelineConfiguration ?? {};
-    const { query } = state.model;
 
     const filtered = filter
       ? await filter({ data, grid: this.host, type: 'filter' })

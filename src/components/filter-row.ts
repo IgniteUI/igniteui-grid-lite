@@ -12,6 +12,7 @@ import {
 import { html, LitElement, nothing, type PropertyValues } from 'lit';
 import { property, query } from 'lit/decorators.js';
 import { ifDefined } from 'lit/directives/if-defined.js';
+import type { FilterEventType } from '../controllers/filter.js';
 import type { FilterEntry } from '../controllers/model.js';
 import type { StateController } from '../controllers/state.js';
 import { addA11y, FILTER_ROW_INDEX } from '../internal/a11y.js';
@@ -19,15 +20,14 @@ import { DEFAULT_COLUMN_CONFIG } from '../internal/constants.js';
 import { GRID_STATE_CONTEXT } from '../internal/context.js';
 import { registerComponent } from '../internal/register.js';
 import { GRID_FILTER_ROW_TAG } from '../internal/tags.js';
-import type { ColumnConfiguration, Keys, PropertyType } from '../internal/types.js';
-import {
-  getFilterOperandsFor,
-  isString,
-  resolveCondition,
-  visibleColumns,
-} from '../internal/utils.js';
+import type { ColumnConfiguration, Keys } from '../internal/types.js';
+import { getFilterOperandsFor, resolveCondition, visibleColumns } from '../internal/utils.js';
 import { watch } from '../internal/watch.js';
-import type { FilterExpression, FilterOperation } from '../operations/filter/types.js';
+import type {
+  BaseFilterExpression,
+  FilterExpression,
+  FilterOperation,
+} from '../operations/filter/types.js';
 import { styles } from '../styles/filter-row/filter-row.css.js';
 import { all } from '../styles/themes/filtering-row-themes.js';
 
@@ -37,12 +37,22 @@ const MAX_PREVIEW_CHIPS = 3;
 /** Filter row accessible name. */
 const FILTER_ROW_LABEL = 'Column filters';
 
+/** A resolved entry: the filter row shows only these. */
+type ShownEntry<T> = Required<FilterEntry<T>>;
+
+/** A draft commit adds or modifies. Removal has its own path. */
+type DraftCommit = Exclude<FilterEventType, 'remove'>;
+
 type ExpressionChipProps<T> = {
-  entry: FilterEntry<T>;
+  entry: ShownEntry<T>;
   selected: boolean;
   onRemove: (e: Event) => Promise<void>;
   onSelect: (e: Event) => Promise<void>;
 };
+
+function isShown<T>(entry: FilterEntry<T>): entry is ShownEntry<T> {
+  return entry.resolved !== undefined;
+}
 
 function prefixedIcon(icon?: string) {
   return html`
@@ -86,19 +96,15 @@ export default class IgcFilterRow<T extends object> extends LitElement {
     return this.state.filtering;
   }
 
-  /** The draft's condition as an operation. A draft of an API filter may name it. */
+  /** Drafts hold the operation. Commits store its name. */
   protected get condition() {
-    const { condition } = this.expression;
-
-    return (
-      isString(condition) ? resolveCondition(this.column, condition) : condition
-    ) as FilterOperation<T>;
+    return this.expression.condition as FilterOperation<T>;
   }
 
-  /** Drafts linked to the stored entry they edit. An unlinked draft adds on commit. */
+  /** Draft to the entry it edits. An unlinked draft adds. */
   #links = new WeakMap<FilterExpression<T>, FilterEntry<T>>();
 
-  /** The entry the draft edits, while it is still stored. */
+  /** The linked entry, while still stored. */
   get #entry(): FilterEntry<T> | undefined {
     const entry = this.#links.get(this.expression);
 
@@ -106,7 +112,7 @@ export default class IgcFilterRow<T extends object> extends LitElement {
       return undefined;
     }
 
-    return this.state.model.entries(entry.expression.key).includes(entry) ? entry : undefined;
+    return this.state.model.has(entry) ? entry : undefined;
   }
 
   @property({ attribute: false })
@@ -166,25 +172,35 @@ export default class IgcFilterRow<T extends object> extends LitElement {
     this.expression = this.filterController.getDefaultExpression(this.column);
   }
 
-  /** Edits a stored entry through a draft copy. */
-  #editEntry(entry: FilterEntry<T>) {
-    const draft = { ...entry.expression } as FilterExpression<T>;
+  /** Edits `entry` through a draft that holds its operation. */
+  #editEntry(entry: ShownEntry<T>) {
+    const draft = { ...entry.expression, condition: entry.resolved.condition };
+    this.#link(draft as FilterExpression<T>, entry);
+  }
 
+  #link(draft: FilterExpression<T>, entry: FilterEntry<T>) {
     this.#links.set(draft, entry);
     this.expression = draft;
   }
 
-  /** Commits a candidate of the draft. If not canceled, the draft follows it. */
-  #commit(candidate: FilterExpression<T>, type: 'add' | 'modify') {
+  /** Commits the draft with `change`, storing the condition by name. */
+  #commit(change: Partial<BaseFilterExpression<T>>, type: DraftCommit) {
+    const draft = { ...this.expression, ...change } as FilterExpression<T>;
+    const { name } = draft.condition as FilterOperation<T>;
+    const candidate = { ...draft, condition: name } as FilterExpression<T>;
     const entry = this.filterController.filterWithEvent(candidate, type, this.#entry);
 
+    // Canceled.
     if (!entry) {
       return;
     }
 
-    // A `filtering` listener may have changed the candidate.
-    Object.assign(this.expression, candidate);
-    this.#links.set(this.expression, entry);
+    // The draft follows the stored entry. An unresolved one keeps the draft's edits.
+    if (isShown(entry)) {
+      this.#editEntry(entry);
+    } else {
+      this.#link(draft, entry);
+    }
   }
 
   async #selectInput() {
@@ -200,12 +216,15 @@ export default class IgcFilterRow<T extends object> extends LitElement {
   #handleConditionChanged(event: CustomEvent<IgcDropdownItemComponent>) {
     event.stopPropagation();
 
-    const condition = resolveCondition(this.column, event.detail.value) as FilterOperation<
-      PropertyType<T, keyof T>
-    >;
+    const condition = resolveCondition(this.column, event.detail.value);
+
+    // The dropdown lists the column's operands, so this holds. Guard the type anyway.
+    if (!condition) {
+      return;
+    }
 
     if (this.input.value || condition.unary) {
-      this.#commit({ ...this.expression, condition }, 'modify');
+      this.#commit({ condition }, 'modify');
     } else {
       // Nothing to filter by yet - the condition is only staged in the UI.
       this.expression.condition = condition;
@@ -223,7 +242,7 @@ export default class IgcFilterRow<T extends object> extends LitElement {
     const entry = this.#entry;
 
     if (shouldUpdate) {
-      this.#commit({ ...this.expression, searchTerm: value as any }, entry ? 'modify' : 'add');
+      this.#commit({ searchTerm: value as any }, entry ? 'modify' : 'add');
     } else if (entry) {
       this.filterController.removeExpression(entry);
     }
@@ -267,6 +286,11 @@ export default class IgcFilterRow<T extends object> extends LitElement {
     this.#openDropdownList();
   }
 
+  /** Unresolved entries stay hidden. */
+  #shown(key: Keys<T>): ShownEntry<T>[] {
+    return this.state.model.entries(key).filter(isShown);
+  }
+
   /** Header text of a column. Names the filter controls that act on it. */
   #nameFor(field: Keys<T>): string {
     const column = this.state.columns.find((each) => each.field === field);
@@ -285,7 +309,7 @@ export default class IgcFilterRow<T extends object> extends LitElement {
     this.state.updateObservers();
   }
 
-  #chipCriteriaFor(entry: FilterEntry<T>) {
+  #chipCriteriaFor(entry: ShownEntry<T>) {
     return async (e: Event) => {
       e.stopPropagation();
 
@@ -297,16 +321,16 @@ export default class IgcFilterRow<T extends object> extends LitElement {
         entry
       );
 
-      // The draft of this chip must not revert the toggle on its next commit.
-      if (committed && editing) {
-        this.expression.criteria = criteria;
+      // The draft follows its entry, so its next commit keeps the toggle.
+      if (editing && committed && isShown(committed)) {
+        this.#editEntry(committed);
       }
 
       this.requestUpdate();
     };
   }
 
-  #chipSelectFor(entry: FilterEntry<T>) {
+  #chipSelectFor(entry: ShownEntry<T>) {
     return async (e: Event) => {
       e.stopPropagation();
       this.#editEntry(entry);
@@ -314,7 +338,7 @@ export default class IgcFilterRow<T extends object> extends LitElement {
     };
   }
 
-  #chipRemoveFor(entry: FilterEntry<T>) {
+  #chipRemoveFor(entry: ShownEntry<T>) {
     return async (e: Event) => {
       e.stopPropagation();
 
@@ -331,7 +355,7 @@ export default class IgcFilterRow<T extends object> extends LitElement {
     };
   }
 
-  protected renderCriteriaButton(entry: FilterEntry<T>, index: number) {
+  protected renderCriteriaButton(entry: ShownEntry<T>, index: number) {
     return index
       ? html`
           <igc-button
@@ -370,10 +394,10 @@ export default class IgcFilterRow<T extends object> extends LitElement {
     `;
   }
 
-  /** Chip list for a column's filter entries. `onSelectFor` builds each chip's select action. */
+  /** Chip list for a column's filter state. `onSelectFor` builds each chip's select action. */
   #renderChips(
-    entries: FilterEntry<T>[],
-    onSelectFor: (entry: FilterEntry<T>) => (e: Event) => Promise<void>
+    entries: ShownEntry<T>[],
+    onSelectFor: (entry: ShownEntry<T>) => (e: Event) => Promise<void>
   ) {
     const editing = this.active ? this.#entry : undefined;
 
@@ -390,7 +414,7 @@ export default class IgcFilterRow<T extends object> extends LitElement {
   }
 
   protected renderActiveChips() {
-    const entries = this.state.model.entries(this.column.field);
+    const entries = this.#shown(this.column.field);
     return this.#renderChips(entries, (entry) => this.#chipSelectFor(entry));
   }
 
@@ -483,7 +507,7 @@ export default class IgcFilterRow<T extends object> extends LitElement {
     `;
   }
 
-  protected renderInactiveChips(column: ColumnConfiguration<T>, entries: FilterEntry<T>[]) {
+  protected renderInactiveChips(column: ColumnConfiguration<T>, entries: ShownEntry<T>[]) {
     return this.#renderChips(entries, (entry) => async (e: Event) => {
       e.stopPropagation();
       this.column = column;
@@ -493,7 +517,7 @@ export default class IgcFilterRow<T extends object> extends LitElement {
   }
 
   protected renderFilterState(column: ColumnConfiguration<T>) {
-    const entries = this.state.model.entries(column.field);
+    const entries = this.#shown(column.field);
 
     // Short lists render inline. Longer ones collapse into one counted chip.
     if (entries.length > 0 && entries.length < MAX_PREVIEW_CHIPS) {

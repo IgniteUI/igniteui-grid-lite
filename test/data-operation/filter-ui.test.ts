@@ -11,8 +11,10 @@ import type {
 import GridTestFixture from '../utils/grid-fixture.js';
 import data, { type TestData } from '../utils/test-data.js';
 
+/** The filter row stores names. A listener may store an operation. */
 function conditionName(expression: FilterExpression<TestData>): string {
-  return (expression.condition as FilterOperation<unknown>).name;
+  const { condition } = expression;
+  return typeof condition === 'string' ? condition : (condition as FilterOperation<unknown>).name;
 }
 
 class FilterFixture<T extends object> extends GridTestFixture<T> {
@@ -450,8 +452,9 @@ describe('Grid UI filter', () => {
 
       await TDD.toggleCriteria(TDD.filterRow.activeCriteriaButtons[0]);
 
-      expect(stateDuringDispatch[1].criteria).to.equal('and');
-      expect(TDD.grid.filterExpressions[1].criteria).to.equal('and');
+      // As given: the row omits `criteria`, so `and` comes from the default.
+      expect(stateDuringDispatch[1].criteria).to.be.undefined;
+      expect(TDD.grid.filterExpressions[1].criteria).to.be.undefined;
       expect(TDD.filterRow.activeCriteriaButtons[0].textContent?.trim()).to.equal('and');
       expect(TDD.grid.totalItems).to.equal(0);
     });
@@ -574,6 +577,57 @@ describe('Grid UI filter', () => {
       expect(TDD.grid.filterExpressions).lengthOf(3);
 
       await TDD.clearFilter('name');
+      expect(TDD.grid.filterExpressions).lengthOf(1);
+    });
+  });
+
+  describe('Stored expressions', () => {
+    afterEach(() => sinon.restore());
+
+    it('stores and emits the condition by name', async () => {
+      const spy = sinon.spy(TDD.grid, 'emitEvent');
+
+      await TDD.activateFilterRow('name');
+      await TDD.filterByInput('a');
+
+      // Compare as strings: a failing operation object stalls the test runner's reporter.
+      expect(String(spy.firstCall.lastArg.detail.expressions[0].condition)).to.equal('contains');
+      expect(String(TDD.grid.filterExpressions[0].condition)).to.equal('contains');
+    });
+
+    it('follows a later change of the column case sensitivity', async () => {
+      await TDD.activateFilterRow('name');
+      await TDD.filterByInput('a');
+      expect(TDD.grid.totalItems).to.equal(2);
+
+      await TDD.updateColumns({ field: 'name', filterable: true, filteringCaseSensitive: true });
+
+      expect(TDD.grid.totalItems).to.equal(1);
+    });
+
+    it('does not show an unresolved expression', async () => {
+      sinon.stub(console, 'warn');
+
+      // `string` offers no `greaterThan`.
+      await TDD.filter({
+        key: 'name',
+        condition: 'greaterThan',
+        searchTerm: 1,
+      } as unknown as FilterExpression<TestData>);
+
+      expect(TDD.filterRow.getInactiveChip('name').querySelector('[slot="suffix"]')).to.be.null;
+    });
+
+    it('keeps one expression when a listener makes it unresolvable', async () => {
+      sinon.stub(console, 'warn');
+      TDD.grid.addEventListener('filtering', (e) => {
+        (e.detail.expressions[0] as { condition: unknown }).condition = 'nope';
+      });
+
+      await TDD.activateFilterRow('name');
+      await TDD.filterByInput('a');
+      await TDD.filterByInput('ab');
+
       expect(TDD.grid.filterExpressions).lengthOf(1);
     });
   });

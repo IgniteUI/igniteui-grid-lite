@@ -18,6 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **BREAKING:** `sortingExpressions`, `filterExpressions` and the `sorting`, `filtering` and `filtered` event payloads return expressions as given. A `'contains'` condition reads back as `'contains'`, not as the operation. Omitted `caseSensitive`, `comparer` and `criteria` read back as `undefined`.
 - Column changes that leave sorting and filtering unaffected (width, visibility, header, templates), and setting the same expressions again, no longer re-run the data pipeline or the remote data hooks.
+- Filters created in the filter row store their condition by name (`'contains'`) and follow the column's `filteringCaseSensitive`, like filters set through the API.
+- The scroll position resets whenever the applied filters change, including `clearFilter` and column changes that affect filtering, and no longer on writes that leave them unchanged.
+
+### Deprecated
+
+- `SortState`: no longer used by the grid. Read `sortingExpressions` instead.
 
 ### Fixed
 

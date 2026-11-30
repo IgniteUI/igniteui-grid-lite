@@ -55,7 +55,7 @@ class StateController<T extends object> {
     this._observersCallback();
   }
 
-  /** Every change re-renders. A query change also re-runs the data pipeline. */
+  /** Every change re-renders. A query change also re-runs the pipeline. */
   #modelChanged(change: ModelChange): void {
     this.updateObservers();
     this.host.requestUpdate(change === 'query' ? PIPELINE : undefined);

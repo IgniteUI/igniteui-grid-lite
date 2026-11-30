@@ -9,12 +9,16 @@ const NEXT_DIRECTION: Record<SortingDirection, SortingDirection> = {
   none: 'ascending',
 };
 
-/** Header click sorting: the direction cycle, the sort mode and the events. State lives in the model. */
+/** Header click sorting: direction cycle, sort mode, events. State lives in the model. */
 export class SortController<T extends object> {
   constructor(protected _state: StateController<T>) {}
 
   protected get host() {
     return this._state.host;
+  }
+
+  get #model() {
+    return this._state.model;
   }
 
   get #isMultipleSort() {
@@ -37,21 +41,20 @@ export class SortController<T extends object> {
     }
 
     // Single mode: the clicked column replaces any other sort.
-    this._state.model.sort([expression], this.#isMultipleSort ? 'merge' : 'replace');
+    this.#model.sort([expression], this.#isMultipleSort ? 'merge' : 'replace');
 
     await this.host._pipelineComplete;
     this.#emitSortedEvent(expression);
   }
 
   /**
-   * Returns the expression the next header click on `column` would apply: the stored
-   * one, as given, with the next direction.
+   * Returns the expression the next header click on `column` would apply.
    *
    * @remarks
    * A candidate copy. The stored state changes only on commit.
    */
   public prepareExpression(column: ColumnConfiguration<T>): SortingExpression<T> {
-    const stored = this._state.model.sorting.find((expr) => expr.key === column.field);
+    const stored = this.#model.sorting.find((expr) => expr.key === column.field);
 
     if (!stored) {
       return { key: column.field, direction: 'ascending' } as SortingExpression<T>;

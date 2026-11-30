@@ -318,7 +318,7 @@ describe('GridModel', () => {
   });
 
   describe('Filter entries', () => {
-    it('lists only resolved expressions of the column', () => {
+    it('lists every expression of the column, unresolved without `resolved`', () => {
       sinon.stub(console, 'warn');
       const { model } = setup();
       model.setColumns([NAME]);
@@ -330,7 +330,37 @@ describe('GridModel', () => {
         'append'
       );
 
-      expect(model.entries('name').map((e) => e.expression.searchTerm)).to.eql(['a']);
+      const [resolved, unresolved] = model.entries('name');
+      expect(resolved.resolved).to.exist;
+      expect(unresolved.resolved).to.be.undefined;
+    });
+
+    it('returns the entries a write adds', () => {
+      const { model } = setup();
+      const added = model.filter(
+        [
+          { key: 'name', condition: 'contains', searchTerm: 'a' },
+          { key: 'name', condition: 'contains', searchTerm: 'b' },
+        ],
+        'append'
+      );
+
+      expect(added).to.eql(model.entries('name'));
+      expect(added[0]).to.equal(model.entries('name')[0]);
+    });
+
+    it('tells whether an entry is still stored', () => {
+      const { model } = setup();
+      const [entry] = model.filter(
+        [{ key: 'name', condition: 'contains', searchTerm: 'a' }],
+        'append'
+      );
+
+      expect(model.has(entry)).to.be.true;
+
+      model.clear('filter');
+
+      expect(model.has(entry)).to.be.false;
     });
 
     it('keeps entry identity across changes', () => {
@@ -342,7 +372,7 @@ describe('GridModel', () => {
       model.patchColumns([{ field: 'name', filteringCaseSensitive: true }]);
 
       expect(model.entries('name')[0]).to.equal(entry);
-      expect(entry.resolved.caseSensitive).to.be.true;
+      expect(entry.resolved?.caseSensitive).to.be.true;
     });
 
     it('modifies an entry in place, keeping its column', () => {
@@ -392,6 +422,19 @@ describe('GridModel', () => {
   });
 
   describe('Change kinds', () => {
+    it('keeps the identity of the query part that did not change', () => {
+      const { model } = setup();
+      model.filter(
+        [{ key: 'name', condition: StringOperands.contains, searchTerm: 'a' }],
+        'append'
+      );
+      const { filtering } = model.query;
+
+      model.sort([{ key: 'name', direction: 'ascending' }], 'merge');
+
+      expect(model.query.filtering).to.equal(filtering);
+    });
+
     it("reports 'query' when the resolved query changes", () => {
       const { model, changes } = setup();
       model.sort([{ key: 'name', direction: 'ascending' }], 'merge');

@@ -75,7 +75,7 @@ export type OperandKeys<Type> = Type extends number
       ? keyof typeof BooleanOperands
       : Type;
 
-/** A filter expression completed with its column's options. The data pipeline runs these. */
+/** A filter expression completed with its column's options. */
 export interface ResolvedFilter<T> {
   key: Keys<T>;
   condition: FilterOperation<unknown>;

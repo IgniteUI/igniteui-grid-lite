@@ -330,7 +330,7 @@ describe('Grid properties (unresolved filter expressions)', () => {
   });
 });
 
-describe('Grid properties (expressions before first update)', () => {
+describe('Grid properties (expressions resolve against columns)', () => {
   type Item = { id: number; name: string };
 
   // Reverse code point order: b > a > B > A.
@@ -345,6 +345,10 @@ describe('Grid properties (expressions before first update)', () => {
     { field: 'id', dataType: 'number' },
     { field: 'name', sortable: true, sortingCaseSensitive: true, sortConfiguration: { comparer } },
   ];
+  const plainColumns: ColumnConfiguration<Item>[] = [
+    { field: 'id', dataType: 'number' },
+    { field: 'name', sortable: true, filterable: true },
+  ];
 
   function createGrid() {
     IgcGridLite.register();
@@ -358,7 +362,14 @@ describe('Grid properties (expressions before first update)', () => {
     await grid._pipelineComplete;
   }
 
-  afterEach(() => fixtureCleanup());
+  function names(grid: IgcGridLite<Item>) {
+    return grid.dataView.map((r) => r.name);
+  }
+
+  afterEach(() => {
+    sinon.restore();
+    fixtureCleanup();
+  });
 
   it('applies the column sort configuration when columns are set first', async () => {
     const grid = createGrid();
@@ -397,65 +408,58 @@ describe('Grid properties (expressions before first update)', () => {
 
     expect(grid.sortingExpressions).to.be.empty;
   });
-});
 
-describe('Grid properties (expressions resolve against current columns)', () => {
-  type Item = { id: number; name: string };
+  it('runs the remote data hooks on first load', async () => {
+    const sort = sinon.spy(({ data }: { data: Item[] }) => data);
+    const grid = createGrid();
+    grid.columns = columns;
+    grid.dataPipelineConfiguration = { sort };
+    await mount(grid);
 
-  // Reverse code point order: b > a > B > A.
-  const comparer = (a: string, b: string) => (a < b ? 1 : a > b ? -1 : 0);
-  const items: Item[] = [
-    { id: 1, name: 'A' },
-    { id: 2, name: 'B' },
-    { id: 3, name: 'a' },
-    { id: 4, name: 'b' },
-  ];
-  const plainColumns: ColumnConfiguration<Item>[] = [
-    { field: 'id', dataType: 'number' },
-    { field: 'name', sortable: true, filterable: true },
-  ];
-  const configuredColumns: ColumnConfiguration<Item>[] = [
-    { field: 'id', dataType: 'number' },
-    { field: 'name', sortable: true, sortingCaseSensitive: true, sortConfiguration: { comparer } },
-  ];
+    expect(sort.callCount).to.equal(1);
+  });
 
-  async function mount(columns?: ColumnConfiguration<Item>[]) {
-    IgcGridLite.register();
-    const grid = document.createElement(IgcGridLite.tagName) as IgcGridLite<Item>;
-    grid.data = items;
+  it('runs the remote data hooks once on first load with expressions', async () => {
+    const sort = sinon.spy(({ data }: { data: Item[] }) => data);
+    const grid = createGrid();
+    grid.columns = columns;
+    grid.sortingExpressions = [{ key: 'name', direction: 'ascending' }];
+    grid.dataPipelineConfiguration = { sort };
+    await mount(grid);
 
-    if (columns) {
-      grid.columns = columns;
-    }
+    expect(sort.callCount).to.equal(1);
+  });
 
-    await fixture(grid);
+  it('does not re-run the remote data hooks for column changes the query ignores', async () => {
+    const sort = sinon.spy(({ data }: { data: Item[] }) => data);
+    const grid = createGrid();
+    grid.columns = columns;
+    grid.dataPipelineConfiguration = { sort };
+    await mount(grid);
+    sort.resetHistory();
+
+    grid.columns = columns.map((column) => ({ ...column, header: 'Header' }));
     await grid._pipelineComplete;
-    return grid;
-  }
 
-  function names(grid: IgcGridLite<Item>) {
-    return grid.dataView.map((r) => r.name);
-  }
-
-  afterEach(() => {
-    sinon.restore();
-    fixtureCleanup();
+    expect(sort.callCount).to.equal(0);
   });
 
   it('applies the column sort configuration to sorting set after render, before its column', async () => {
-    const grid = await mount();
+    const grid = createGrid();
+    await mount(grid);
 
     grid.sortingExpressions = [{ key: 'name', direction: 'ascending' }];
     await grid._pipelineComplete;
 
-    grid.columns = configuredColumns;
+    grid.columns = columns;
     await grid._pipelineComplete;
 
     expect(names(grid)).to.eql(['b', 'a', 'B', 'A']);
   });
 
   it('keeps a filter set after render, before its column, and applies it once the column arrives', async () => {
-    const grid = await mount();
+    const grid = createGrid();
+    await mount(grid);
 
     grid.filterExpressions = [{ key: 'name', condition: 'contains', searchTerm: 'a' }];
     await grid._pipelineComplete;
@@ -471,12 +475,14 @@ describe('Grid properties (expressions resolve against current columns)', () => 
   });
 
   it('follows a later change of the column sort configuration', async () => {
-    const grid = await mount(plainColumns);
+    const grid = createGrid();
+    grid.columns = plainColumns;
+    await mount(grid);
 
     grid.sortingExpressions = [{ key: 'name', direction: 'ascending' }];
     await grid._pipelineComplete;
 
-    grid.columns = configuredColumns;
+    grid.columns = columns;
     await grid._pipelineComplete;
 
     expect(names(grid)).to.eql(['b', 'a', 'B', 'A']);
@@ -506,7 +512,9 @@ describe('Grid properties (expressions resolve against current columns)', () => 
   it('keeps a filter condition its column data type lacks, without effect', async () => {
     const error = sinon.stub(console, 'error');
     const warn = sinon.stub(console, 'warn');
-    const grid = await mount(plainColumns);
+    const grid = createGrid();
+    grid.columns = plainColumns;
+    await mount(grid);
 
     grid.filterExpressions = [{ key: 'name', condition: 'contains', searchTerm: 'a' }];
     await grid._pipelineComplete;

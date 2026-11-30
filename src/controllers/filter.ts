@@ -7,9 +7,9 @@ import type { GridDOMController } from './dom.js';
 import type { FilterEntry } from './model.js';
 import type { StateController } from './state.js';
 
-type FilterEventType = IgcFilteringEvent<object>['type'];
+export type FilterEventType = IgcFilteringEvent<object>['type'];
 
-/** Filter row actions: the events and the editor defaults. State lives in the model. */
+/** Filter row events and defaults. State lives in the model. */
 export class FilterController<T extends object> {
   private readonly _stateController: StateController<T>;
   private readonly _dom: GridDOMController<T>;
@@ -42,9 +42,11 @@ export class FilterController<T extends object> {
     return this.host.emitEvent('filtered', { detail });
   }
 
-  /** A column's filter expressions, as given. */
+  /** As given. */
   #expressionsOf(key: Keys<T>) {
-    return this.#model.filtering.filter((expr) => expr.key === key);
+    return this.#model
+      .entries(key)
+      .map((entry) => ({ ...entry.expression }) as FilterExpression<T>);
   }
 
   public setActiveColumn(column?: ColumnConfiguration<T>) {
@@ -61,19 +63,15 @@ export class FilterController<T extends object> {
     this._stateController.updateObservers();
   }
 
+  /** A new draft on the column's first condition. Omitted options follow the column. */
   public getDefaultExpression(column: ColumnConfiguration<T>) {
     return {
       key: column.field,
       condition: Object.values(getFilterOperandsFor(column))[0],
-      caseSensitive: Boolean(column.filteringCaseSensitive),
-      criteria: 'and',
     } as unknown as FilterExpression<T>;
   }
 
-  /**
-   * Emits `filtering`. If not canceled: commits, then emits `filtered` once the pipeline
-   * settles. Returns what the commit returns, or `undefined` when canceled.
-   */
+  /** Unless `filtering` is canceled: commits, then emits `filtered` once settled. */
   #applyWithEvents<R>(
     key: Keys<T>,
     expressions: FilterExpression<T>[],
@@ -85,9 +83,6 @@ export class FilterController<T extends object> {
     }
 
     const result = commit();
-
-    // HACK: a large scrollTop plus a heavy filter broke the scroll position. Reset it.
-    this._dom.resetScrollPosition();
     this.#emitWhenSettled(key);
 
     return result;
@@ -116,14 +111,10 @@ export class FilterController<T extends object> {
   }
 
   /**
-   * Emits `filtering` for `expression` and, if not canceled, commits it: into `entry`,
-   * or as a new expression.
+   * Commits `expression` into `entry`, or as a new one, unless `filtering` is canceled.
+   * Synchronous: the filter row links its draft before the next keystroke.
    *
-   * @remarks
-   * `expression` is a candidate copy: a canceled event leaves the stored state untouched.
-   * Synchronous, so the filter row links its draft before the next keystroke.
-   *
-   * @returns The entry now holding `expression`, or `undefined` when canceled.
+   * @returns The entry holding `expression`, or `undefined` when canceled.
    */
   public filterWithEvent(
     expression: FilterExpression<T>,
@@ -131,20 +122,17 @@ export class FilterController<T extends object> {
     entry?: FilterEntry<T>
   ): FilterEntry<T> | undefined {
     return this.#applyWithEvents(expression.key, [expression], type, () =>
-      entry ? this.#modify(entry, expression) : this.#append(expression)
+      this.#commit(expression, entry)
     );
   }
 
-  #modify(entry: FilterEntry<T>, expression: FilterExpression<T>) {
-    this.#model.modify(entry, expression);
-    return entry;
-  }
+  /** Into `entry` while it is stored, else as a new entry. */
+  #commit(expression: FilterExpression<T>, entry?: FilterEntry<T>): FilterEntry<T> {
+    if (entry && this.#model.has(entry)) {
+      this.#model.modify(entry, expression);
+      return entry;
+    }
 
-  /** Appends `expression` and returns its new entry. A listener may have changed its key. */
-  #append(expression: FilterExpression<T>) {
-    const known = new Set(this.#model.entries(expression.key));
-
-    this.#model.filter([expression], 'append');
-    return this.#model.entries(expression.key).find((entry) => !known.has(entry));
+    return this.#model.filter([expression], 'append')[0];
   }
 }
