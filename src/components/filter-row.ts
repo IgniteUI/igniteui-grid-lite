@@ -233,7 +233,7 @@ export default class IgcFilterRow<T extends object> extends LitElement {
     }
 
     if (this.input.value || condition.unary) {
-      this.#commit({ condition }, 'modify');
+      this.#commit({ condition }, this.#entry ? 'modify' : 'add');
     } else {
       // Nothing to filter by yet - the condition is only staged in the UI.
       this.expression.condition = condition;

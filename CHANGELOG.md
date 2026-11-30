@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Changing a column's `dataType`, comparer or case sensitivity did not update existing expressions that omit those options.
 - A filter condition the column's data type does not offer broke the data pipeline and the filter row. It is now kept without effect, with a console warning.
 - With remote data hooks, `sorted` and `filtered` could fire with a stale `dataView` when a newer sort or filter started before their result arrived. They now wait for the latest result.
+- Picking a unary condition (`empty`, `true`, ...) in the filter row before typing a term fired `filtering` with `type: 'modify'`, although it adds a filter. It now fires `'add'`.
 
 ## [0.12.0] - 2026-11-16
 

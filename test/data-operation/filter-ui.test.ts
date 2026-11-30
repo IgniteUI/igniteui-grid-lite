@@ -359,6 +359,18 @@ describe('Grid UI filter', () => {
       expect(TDD.grid.totalItems).to.equal(8);
     });
 
+    it('A unary condition on a new draft adds, then modifies', async () => {
+      const types: string[] = [];
+      TDD.grid.addEventListener('filtering', (e) => types.push(e.detail.type));
+
+      await TDD.activateFilterRow('name');
+      await TDD.changeFilterCondition('empty');
+      await TDD.changeFilterCondition('notEmpty');
+
+      expect(types).to.eql(['add', 'modify']);
+      expect(TDD.grid.filterExpressions).lengthOf(1);
+    });
+
     it('`filtered` is emitted after the data view is updated', async () => {
       // Stands in for a remote filter - the result lands after the update which starts it.
       TDD.grid.dataPipelineConfiguration = {
