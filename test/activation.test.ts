@@ -6,6 +6,13 @@ import data, { generateFieldPaths } from './utils/test-data.js';
 const TDD = new GridTestFixture(data, { width: '300px' });
 const keys = generateFieldPaths(data[0]);
 
+// extend test data to move into virtualized scroll:
+const testData = [
+  ...data,
+  ...data.map((x) => ({ ...x, id: x.id + data.length })),
+  ...data.map((x) => ({ ...x, id: x.id + data.length * 2 })),
+];
+
 function isVisibleGrid(element: Element): boolean {
   const rect = element.getBoundingClientRect();
   const { top, bottom } = TDD.gridBody.getBoundingClientRect();
@@ -130,6 +137,37 @@ describe('Grid activation', () => {
     });
   });
 
+  describe('Keys reveal the active cell', () => {
+    beforeEach(async () => {
+      await TDD.updateProperty('data', testData);
+    });
+
+    it('ArrowRight scrolls a scrolled-out active row back', async () => {
+      await TDD.clickCell(TDD.rows.first.cells.first);
+
+      TDD.gridBody.scrollTo({ top: TDD.gridBody.scrollHeight });
+      await TDD.gridBody.layoutComplete;
+      await TDD.fireNavigationEvent({ key: 'ArrowRight' });
+
+      const cell = TDD.rows.byIndex(0).cells.get(keys[1]);
+      expect(cell.active, 'active').to.be.true;
+      expect(isVisibleGrid(cell.element), 'visible').to.be.true;
+      expect(cell.element.matches(':focus'), 'focused').to.be.true;
+    });
+
+    it('ArrowDown scrolls a scrolled-out active column back', async () => {
+      await TDD.grid.navigateTo(0, { column: keys.at(-1) });
+      await TDD.clickCell(TDD.rows.first.cells.last);
+
+      TDD.grid.scrollLeft = 0;
+      await TDD.fireNavigationEvent({ key: 'ArrowDown' });
+
+      const cell = TDD.rows.byIndex(1).cells.last;
+      expect(cell.active, 'active').to.be.true;
+      expect(isVisibleGrid(cell.element), 'visible').to.be.true;
+    });
+  });
+
   describe('Nested field activation', () => {
     it('Click activation on nested field column', async () => {
       const cityCell = TDD.rows.first.cells.get('address.city');
@@ -190,13 +228,6 @@ describe('Grid activation', () => {
   });
 
   describe('navigateTo API', () => {
-    // extend test data to move into virtualized scroll:
-    const testData = [
-      ...data,
-      ...data.map((x) => ({ ...x, id: x.id + data.length })),
-      ...data.map((x) => ({ ...x, id: x.id + data.length * 2 })),
-    ];
-
     beforeEach(async () => {
       await TDD.updateProperty('data', testData);
       // expect horizontal and vertical scroll to ensure test setup doesn't change

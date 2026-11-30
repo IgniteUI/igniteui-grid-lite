@@ -45,6 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Picking a unary condition after clearing the filter row's input stored the cleared term with it.
 - Removing a filter chip other than the edited one left focus on nothing. Focus now returns to the input.
 - ArrowUp, ArrowDown, Home and End kept a hidden or removed active column, so no cell showed as active and focus was lost. They now land on the first visible column, as ArrowLeft and ArrowRight do.
+- ArrowLeft and ArrowRight did nothing visible while the active row was scrolled out of view: nothing scrolled and nothing took focus. ArrowUp, ArrowDown, Home and End left a cell scrolled out horizontally off screen. Every key now scrolls the active cell into view.
 
 ## [0.12.0] - 2026-11-16
 

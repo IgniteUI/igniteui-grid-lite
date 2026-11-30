@@ -3,8 +3,8 @@ import { clamp, visibleColumns } from '../internal/utils.js';
 import { activeColumnAt, type GridDOMController } from './dom.js';
 import type { GridModel } from './model.js';
 
-/** Keys that scroll the cell, not the row. */
-const COLUMN_KEYS = new Set(['ArrowLeft', 'ArrowRight']);
+/** What a reveal does once the row is rendered. */
+type Reveal = 'scroll' | 'focus';
 
 /** What the movement rules see of the grid. */
 export interface CellArea<T> {
@@ -99,14 +99,8 @@ export class ActiveCell<T extends object> {
     }
 
     this.#set(node);
+    this.#reveal(node.row, node.column, 'focus');
 
-    if (COLUMN_KEYS.has(key)) {
-      this.#dom.scrollToCell(node);
-    } else {
-      this.#dom.scrollToRow(node.row);
-    }
-
-    this.#focus(node);
     return true;
   }
 
@@ -119,11 +113,7 @@ export class ActiveCell<T extends object> {
       this.#set({ row, column: target });
     }
 
-    await this.#dom.scrollToRow(row);
-
-    if (column) {
-      this.#dom.scrollToCell({ row, column });
-    }
+    await this.#reveal(row, column, 'scroll');
   }
 
   get #area(): CellArea<T> {
@@ -138,14 +128,22 @@ export class ActiveCell<T extends object> {
     this.#dom.markActive(previous, node);
   }
 
-  async #focus(node: ActiveNode<T>): Promise<void> {
-    await this.#dom.whenRendered(node.row);
+  /** Scrolls to the row, then, once it is rendered, to the cell. Without a column, only the row. */
+  async #reveal(row: number, column: Keys<T> | undefined, mode: Reveal): Promise<void> {
+    const active = this.#node;
 
-    // A newer activation replaced this one during the render wait.
-    if (node !== this.#node) {
+    await this.#dom.scrollToRow(row);
+    await this.#dom.whenRendered(row);
+
+    // A newer activation replaced this one during the waits.
+    if (active !== this.#node || column === undefined) {
       return;
     }
 
-    this.#dom.focusCell(node);
+    this.#dom.scrollToCell({ row, column });
+
+    if (mode === 'focus') {
+      this.#dom.focusCell({ row, column });
+    }
   }
 }

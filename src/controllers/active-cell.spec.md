@@ -17,7 +17,8 @@ How it works:
 
 1. **The grid turns events into plain values.** A click becomes a cell, a keydown a key name. Keys from templated content stay there.
 2. **`ActiveCell` sets the node and marks the rendered rows** it leaves and enters. Rows rendered later read `columnAt` through the renderer.
-3. **Clicks and keys focus the cell. `navigateTo` only scrolls.**
+3. **Keys and `navigateTo` reveal the cell**: scroll to the row, wait until it is rendered, then scroll to the cell. Keys also focus it. A newer activation cancels the rest.
+4. **A click focuses the cell under the pointer.**
 
 ## Movement rules
 
@@ -33,14 +34,15 @@ How it works:
 ## Actions
 
 - `click(node)`: activates and focuses the cell. Focusable templated content keeps the focus.
-- `press(key)`: moves by the rules, scrolls, then focuses once the row is rendered. A newer move cancels the focus. Returns whether it moved.
-- `navigateTo(row, { column, activate })`: scrolls to the row, then the cell. Activation without a column keeps the active one, else the first visible.
+- `press(key)`: moves by the rules, then reveals and focuses. Returns whether it moved.
+- `navigateTo(row, { column, activate })`: reveals without focus. Without a column, only the row. Activation without a column keeps the active one, else the first visible.
 - `columnAt(row)`: the active column on that row. Undefined on every other row.
 
 ## Design decisions
 
 - **Movement rules are a pure function, not a port.** The DOM side has one real adapter. Each rule is a unit test without a grid.
 - **Rows get the column, not the node.** Only the active row receives one.
+- **One reveal path for every move.** Keys differ only in the target. A row or column scrolled out of view comes back on any key.
 - **Two routes into rows, one source.** A grid update doesn't make the virtualizer re-render its rows, so `markActive` writes to rendered rows. The renderer covers rows rendered later. It binds with `live`: a recycled row must not keep a value the DOM layer wrote.
 - **No grid update on activation.** Nothing in the grid's own render reads the active cell.
 - **No reset on disconnect.** A grid moved in the page keeps its active cell, as it keeps its sort and filters.
