@@ -1,8 +1,7 @@
-import { PIPELINE } from '../internal/constants.js';
 import type { ActiveNode, ColumnConfiguration, GridHost } from '../internal/types.js';
 import type { GridDOMController } from './dom.js';
 import { FilterController } from './filter.js';
-import { GridModel, type ModelChange } from './model.js';
+import { GridModel } from './model.js';
 import { NavigationController } from './navigation.js';
 import { ResizeController } from './resize.js';
 import { SortController } from './sort.js';
@@ -42,7 +41,7 @@ class StateController<T extends object> {
   constructor(host: GridHost<T>, dom: GridDOMController<T>, observersCallback: () => void) {
     this._observersCallback = observersCallback;
     this.host = host;
-    this.model = new GridModel<T>((change) => this.#modelChanged(change));
+    this.model = new GridModel<T>(() => this.#modelChanged());
 
     this.sorting = new SortController(this);
     this.filtering = new FilterController(this, dom);
@@ -55,10 +54,10 @@ class StateController<T extends object> {
     this._observersCallback();
   }
 
-  /** Every change re-renders. A query change also re-runs the pipeline. */
-  #modelChanged(change: ModelChange): void {
+  /** Every change re-renders. The grid re-runs the pipeline when the query changed. */
+  #modelChanged(): void {
     this.updateObservers();
-    this.host.requestUpdate(change === 'query' ? PIPELINE : undefined);
+    this.host.requestUpdate();
   }
 }
 
