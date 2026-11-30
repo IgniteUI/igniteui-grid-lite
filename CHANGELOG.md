@@ -14,10 +14,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Body rows expose the `odd`, `even` and `last` custom states: `igc-grid-lite::part(row):state(even)`. Document rules beat the row's `:hover`: restyle stripe colors through the `--ig-grid-row-odd-*` and `--ig-grid-row-even-*` tokens instead. [#94](https://github.com/IgniteUI/igniteui-grid-lite/issues/94)
 - `IgcGridLiteRow.last`: whether the row renders the last data record. Set by the grid. [#94](https://github.com/IgniteUI/igniteui-grid-lite/issues/94)
 
+### Changed
+
+- **BREAKING:** `sortingExpressions`, `filterExpressions` and the `sorting`, `filtering` and `filtered` event payloads return expressions as given. A `'contains'` condition reads back as `'contains'`, not as the operation. Omitted `caseSensitive`, `comparer` and `criteria` read back as `undefined`.
+- Column changes that leave sorting and filtering unaffected (width, visibility, header, templates), and setting the same expressions again, no longer re-run the data pipeline or the remote data hooks.
+
 ### Fixed
 
 - Body rows drew no dividers and ignored the even-row tokens. The `igc-grid-lite::part(row) { border-block-end: … }` workaround can be removed. [#94](https://github.com/IgniteUI/igniteui-grid-lite/issues/94)
 - Column property changes after the first render did not reach the grid when the columns upgraded before it. [#95](https://github.com/IgniteUI/igniteui-grid-lite/issues/95)
+- Filter expressions set after the first render for a column not configured yet were dropped. They now apply when the column arrives.
+- Sorting expressions set after the first render, before their column, ignored the column `sortConfiguration.comparer` and `sortingCaseSensitive`.
+- Changing a column's `dataType`, comparer or case sensitivity did not update existing expressions that omit those options.
+- A filter condition the column's data type does not offer broke the data pipeline and the filter row. It is now kept without effect, with a console warning.
 
 ## [0.12.0] - 2026-11-16
 
