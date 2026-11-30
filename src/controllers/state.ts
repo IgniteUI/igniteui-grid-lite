@@ -54,7 +54,7 @@ class StateController<T extends object> {
     this._observersCallback();
   }
 
-  /** Every change re-renders. The grid re-runs the pipeline when the query changed. */
+  /** Every change re-renders. The pipeline skips an unchanged query. */
   #modelChanged(): void {
     this.updateObservers();
     this.host.requestUpdate();

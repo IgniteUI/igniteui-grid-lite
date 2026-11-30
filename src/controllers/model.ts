@@ -210,8 +210,8 @@ class GridModel<T extends object> {
   }
 
   /**
-   * Re-derives the query and notifies. Unchanged parts keep their identity: the pipeline
-   * runs only on a new query, and the grid resets the scroll only when `filtering` changes.
+   * Re-derives the query and notifies. Unchanged parts keep their identity: readers detect
+   * changes by it.
    */
   #commit(): void {
     const next = this.#derive();

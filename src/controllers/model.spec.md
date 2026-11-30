@@ -168,8 +168,6 @@ The `query` object tells what changed: it is replaced only when the resolved que
 | Change a column's case sensitivity while it is neither sorted nor filtered | same |
 | Set exactly the same expressions again | same |
 
-A column or expression write therefore re-runs remote data hooks only when the query really changed.
-
 The grid resets the scroll position whenever `query.filtering` changes, and only then.
 
 ## Not in the model

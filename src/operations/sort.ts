@@ -23,7 +23,7 @@ function sortKey<T>(record: T, { key, caseSensitive }: ResolvedSort<T>) {
   return isString(value) ? normalizeCase(value, caseSensitive) : value;
 }
 
-/** Orders `data` by `expressions`, the first one deciding first. */
+/** Orders `data` by `expressions`, in priority order. */
 export function sortRecords<T>(data: T[], expressions: ResolvedSort<T>[]): T[] {
   if (expressions.length === 0) {
     return data;

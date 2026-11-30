@@ -30,15 +30,15 @@ How it works:
 
 `run` compares its inputs by identity:
 
-| Change | Runs |
+| Input | Runs |
 |---|---|
 | A new `data` array | yes |
-| A query change: sort, filter, a column option the query uses | yes |
-| A column change the query ignores: width, header, visibility | no |
-| The same expressions set again | no |
-| New hooks assigned to `dataPipelineConfiguration` | no, until the next data or query change |
+| `data` changed in place, then `grid.requestUpdate('data')` | yes |
+| A new query object | yes |
+| The same `data` and query objects | no |
+| New hooks on `dataPipelineConfiguration` | no, until the next data or query change |
 
-The model keeps the same query object until the query changes, so identity is enough. Lit batches property changes into one update, so `grid.data = d; grid.sort(x)` in one task shares one run.
+The grid passes a copy of `data`, taken on each data change, so an in-place change gets a new array too. The model replaces the query object only when the query changes (see `model.spec.md`). So identity is enough. Lit batches property changes into one update, so `grid.data = d; grid.sort(x)` in one task shares one run.
 
 The grid calls `run` in `update`, after `willUpdate`. Assigning `data` can generate columns there, which can change the query.
 
@@ -65,11 +65,11 @@ run A starts ──────────────────────�
        run B starts ──── B resolves → view
 ```
 
-A run is never cancelled. Its hook still finishes, and only its result is ignored.
+A run is never cancelled: its hook still finishes.
 
 ## Settled
 
-`settled` resolves once the latest run has handed over its view, or failed. A run started while waiting extends the wait: the dropped run hands over nothing, so resolving on it would report a view that never arrived.
+A run started while waiting on `settled` extends the wait.
 
 The grid adds rendering on top, in `_pipelineComplete`:
 
@@ -83,20 +83,12 @@ updateComplete → settled → updateComplete
 
 A hook that rejects or throws fails the run:
 - the previous view stays
-- the error goes to `console.error`, since hooks are user code and a swallowed error hides bugs
+- the error goes to `console.error`
 - `settled` resolves
 
 ## In the grid
 
-- `onView` stores the view in the grid's `_dataState`, which `dataView` and `totalItems` return.
-- Assigning `data` shows the new records unprocessed right away. The run replaces them with the view.
-- The grid resets the scroll position whenever `query.filtering` changes.
-
-## Not in the pipeline
-
-- Deciding when the query changed. The model does that; the pipeline only compares identity.
-- Events. `SortController` and `FilterController` emit them and await `_pipelineComplete`.
-- Rendering and scrolling.
+Assigning `data` shows the new records unprocessed right away. The run replaces them with the view.
 
 ## Design decisions
 
@@ -106,16 +98,15 @@ A hook that rejects or throws fails the run:
 | Compare inputs by identity | Compare contents | The model already keeps the query object until it changes. Contents would cost a deep comparison per update. |
 | Latest wins by task identity | Cancel older runs | Hooks get no cancellation signal, so they can't stop anyway. |
 | `settled` waits through newer runs | Resolve on the awaited run | A dropped run hands over nothing. Events would fire with a stale view. |
-| Keep the previous view on failure | Clear the view | A failed remote call should not blank the grid. |
+| Keep the previous view on failure, and log | Clear the view, or swallow the error | A failed remote call should not blank the grid. Hooks are user code: a swallowed error hides bugs. |
 | Always asynchronous | Synchronous without hooks | One path. See Known limitations. |
 
 ## Known limitations
 
 - Every run is asynchronous, even without hooks. A sort or filter costs two grid updates: one for the headers, one for the view.
-- Assigning new hooks does not re-run the pipeline.
 
 ## Tests
 
 - `test/pipeline.test.ts`: the rules above, through the pipeline's interface. No DOM.
-- `test/grid.properties.test.ts`, "expressions resolve against columns": when remote data hooks run, through the grid.
-- `test/data-operation/sort-ui.test.ts` and `filter-ui.test.ts`, "Events": `sorted` and `filtered` fire after the view renders.
+- `test/grid.properties.test.ts`, "expressions resolve against columns": when remote data hooks run, and data changed in place, through the grid.
+- `test/data-operation/sort-ui.test.ts` and `filter-ui.test.ts`, "Events": `sorted` and `filtered` fire after the latest view renders.

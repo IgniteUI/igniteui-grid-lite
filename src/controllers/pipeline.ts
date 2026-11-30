@@ -3,29 +3,39 @@ import { filterRecords } from '../operations/filter.js';
 import { sortRecords } from '../operations/sort.js';
 import type { Query } from './model.js';
 
+/** The steps in run order. */
+const STEPS = ['filter', 'sort'] as const;
+
+/** Each step's built-in, replaced by its hook when configured. */
+const BUILT_IN = {
+  filter: <T>(data: T[], query: Query<T>) => filterRecords(data, query.filtering),
+  sort: <T>(data: T[], query: Query<T>) => sortRecords(data, query.sorting),
+};
+
 /** Turns the data and the query into the view. See `pipeline.spec.md`. */
 export class DataPipeline<T extends object> {
   readonly #grid: IgcGridLite<T>;
   readonly #onView: (view: T[]) => void;
 
-  /** The inputs of the last run. */
+  /** The last run's inputs. */
   #data?: T[];
   #query?: Query<T>;
 
-  /** The latest run. Never rejects. */
-  #task: Promise<void> = Promise.resolve();
+  /** Never rejects. */
+  #latest: Promise<void> = Promise.resolve();
 
   constructor(grid: IgcGridLite<T>, onView: (view: T[]) => void) {
     this.#grid = grid;
     this.#onView = onView;
   }
 
-  /** Resolves once the latest run has handed over its view, or failed. */
+  /** Resolves once the latest run, even one started meanwhile, has handed over or failed. */
   public get settled(): Promise<void> {
-    return this.#settle();
+    const run = this.#latest;
+    return run.then(() => (run === this.#latest ? undefined : this.settled));
   }
 
-  /** Starts a run, unless `data` and `query` are the same objects as in the last run. */
+  /** Skipped when `data` and `query` are the last run's objects. */
   public run(data: T[], query: Query<T>): void {
     if (data === this.#data && query === this.#query) {
       return;
@@ -34,42 +44,30 @@ export class DataPipeline<T extends object> {
     this.#data = data;
     this.#query = query;
 
-    // Latest wins: a run replaced while in flight drops its view.
-    const task: Promise<void> = this.#process([...data], query).then(
+    // Only the latest run hands over its view.
+    const run: Promise<void> = this.#viewFor([...data], query).then(
       (view) => {
-        if (task === this.#task) {
+        if (run === this.#latest) {
           this.#onView(view);
         }
       },
-      // A failed run keeps the previous view. Hooks are user code: hiding their errors hides bugs.
-      // biome-ignore lint/suspicious/noConsole: see above
+      // biome-ignore lint/suspicious/noConsole: hooks are user code; a swallowed error hides bugs
       (error) => console.error(error)
     );
 
-    this.#task = task;
+    this.#latest = run;
   }
 
-  /** Filter, then sort. A configured hook replaces its built-in step. */
-  async #process(data: T[], query: Query<T>): Promise<T[]> {
+  async #viewFor(data: T[], query: Query<T>): Promise<T[]> {
     const grid = this.#grid;
-    const { filter, sort } = grid.dataPipelineConfiguration ?? {};
+    const hooks = grid.dataPipelineConfiguration ?? {};
+    let view = data;
 
-    const filtered = filter
-      ? await filter({ data, grid, type: 'filter' })
-      : filterRecords(data, query.filtering);
+    for (const type of STEPS) {
+      const hook = hooks[type];
+      view = hook ? await hook({ data: view, grid, type }) : BUILT_IN[type](view, query);
+    }
 
-    return sort
-      ? await sort({ data: filtered, grid, type: 'sort' })
-      : sortRecords(filtered, query.sorting);
-  }
-
-  /** Waits through runs started meanwhile: a replaced run hands over nothing. */
-  async #settle(): Promise<void> {
-    let task: Promise<void>;
-
-    do {
-      task = this.#task;
-      await task;
-    } while (task !== this.#task);
+    return view;
   }
 }

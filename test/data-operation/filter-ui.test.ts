@@ -1,4 +1,4 @@
-import { expect } from '@open-wc/testing';
+import { expect, nextFrame, waitUntil } from '@open-wc/testing';
 import sinon from 'sinon';
 import type { Keys } from '../../src/internal/types.js';
 import { NumberOperands } from '../../src/operations/filter/operands/number.js';
@@ -9,6 +9,7 @@ import type {
   OperandKeys,
 } from '../../src/operations/filter/types.js';
 import GridTestFixture from '../utils/grid-fixture.js';
+import { deferredHook, type HookCall } from '../utils/pipeline-hooks.js';
 import data, { type TestData } from '../utils/test-data.js';
 
 /** The filter row stores names. A listener may store an operation. */
@@ -380,6 +381,29 @@ describe('Grid UI filter', () => {
       await TDD.filterByInput('a');
 
       expect(totalOnFiltered).to.equal(1);
+    });
+
+    it('`filtered` waits for the latest run when a newer filter supersedes it', async () => {
+      // Stands in for a remote filter - the test controls the response order.
+      const calls: HookCall<TestData>[] = [];
+      TDD.grid.dataPipelineConfiguration = { filter: deferredHook(calls) };
+
+      const totalsOnFiltered: number[] = [];
+      TDD.grid.addEventListener('filtered', () => totalsOnFiltered.push(TDD.grid.totalItems));
+
+      await TDD.activateFilterRow('name');
+      await TDD.filterByInput('a');
+      await TDD.filterByInput('b');
+
+      expect(calls).lengthOf(2);
+
+      // The superseded run settles a frame early. Its view is dropped.
+      calls[0].resolve(calls[0].data.slice(0, 2));
+      await nextFrame();
+      calls[1].resolve(calls[1].data.slice(0, 1));
+      await waitUntil(() => totalsOnFiltered.length === 2);
+
+      expect(totalsOnFiltered).to.eql([1, 1]);
     });
 
     it('Canceling `filtering` on input leaves the expression untouched', async () => {

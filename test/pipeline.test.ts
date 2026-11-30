@@ -3,16 +3,10 @@ import sinon from 'sinon';
 import type { IgcGridLite } from '../src/components/grid.js';
 import { GridModel } from '../src/controllers/model.js';
 import { DataPipeline } from '../src/controllers/pipeline.js';
-import type {
-  DataPipelineConfiguration,
-  DataPipelineHook,
-  DataPipelineParams,
-} from '../src/internal/types.js';
+import type { DataPipelineConfiguration, DataPipelineParams } from '../src/internal/types.js';
+import { deferredHook, type HookCall } from './utils/pipeline-hooks.js';
 
 type Item = { id: number; name: string };
-
-/** A pending hook call. */
-type Call = { data: Item[]; resolve: (view: Item[]) => void };
 
 const items: Item[] = [
   { id: 1, name: 'ab' },
@@ -22,10 +16,7 @@ const items: Item[] = [
 
 const ids = (view: Item[]) => view.map((item) => item.id);
 
-/** A hook whose calls the test resolves, in any order. */
-function deferred(calls: Call[]): DataPipelineHook<Item> {
-  return ({ data }) => new Promise((resolve) => calls.push({ data, resolve }));
-}
+const FAILURE = 'pipeline failure';
 
 function passThrough() {
   return sinon.spy(({ data }: DataPipelineParams<Item>) => data);
@@ -47,7 +38,7 @@ describe('DataPipeline', () => {
   afterEach(() => sinon.restore());
 
   describe('Built-in steps', () => {
-    it('filters, then sorts', async () => {
+    it('applies the filter and the sort', async () => {
       const { pipeline, model, views } = setup();
       model.filter([{ key: 'name', condition: 'contains', searchTerm: 'a' }], 'replace');
       model.sort([{ key: 'id', direction: 'descending' }], 'replace');
@@ -144,8 +135,8 @@ describe('DataPipeline', () => {
 
   describe('Latest run wins', () => {
     it('applies the latest result when results arrive out of order', async () => {
-      const calls: Call[] = [];
-      const { pipeline, model, views } = setup({ sort: deferred(calls) });
+      const calls: HookCall<Item>[] = [];
+      const { pipeline, model, views } = setup({ sort: deferredHook(calls) });
 
       pipeline.run(items, model.query);
       pipeline.run([...items], model.query);
@@ -158,8 +149,8 @@ describe('DataPipeline', () => {
     });
 
     it('settled waits for a run started meanwhile', async () => {
-      const calls: Call[] = [];
-      const { pipeline, model, views } = setup({ sort: deferred(calls) });
+      const calls: HookCall<Item>[] = [];
+      const { pipeline, model, views } = setup({ sort: deferredHook(calls) });
 
       pipeline.run(items, model.query);
       const viewOnSettled = pipeline.settled.then(() => views.map(ids));
@@ -175,32 +166,34 @@ describe('DataPipeline', () => {
   });
 
   describe('Failures', () => {
-    it('a rejected hook keeps the previous view and logs the error', async () => {
-      const error = sinon.stub(console, 'error');
-      const { pipeline, model, views } = setup({
-        sort: () => Promise.reject(new Error('pipeline failure')),
-      });
-
-      pipeline.run(items, model.query);
-      await pipeline.settled;
-
-      expect(views).to.be.empty;
-      expect(error.firstCall.firstArg.message).to.equal('pipeline failure');
-    });
-
-    it('a throwing hook keeps the previous view and logs the error', async () => {
-      const error = sinon.stub(console, 'error');
-      const { pipeline, model, views } = setup({
-        filter: () => {
-          throw new Error('pipeline failure');
+    const failures: [string, () => Promise<Item[]>][] = [
+      ['rejected', () => Promise.reject(new Error(FAILURE))],
+      [
+        'throwing',
+        () => {
+          throw new Error(FAILURE);
         },
+      ],
+    ];
+
+    for (const [kind, fail] of failures) {
+      it(`a ${kind} hook keeps the previous view and logs the error`, async () => {
+        const error = sinon.stub(console, 'error');
+        let failing = false;
+        const { pipeline, model, views } = setup({
+          sort: ({ data }) => (failing ? fail() : data),
+        });
+
+        pipeline.run(items, model.query);
+        await pipeline.settled;
+
+        failing = true;
+        pipeline.run([...items], model.query);
+        await pipeline.settled;
+
+        expect(views.map(ids)).to.eql([[1, 2, 3]]);
+        expect(error.firstCall.firstArg.message).to.equal(FAILURE);
       });
-
-      pipeline.run(items, model.query);
-      await pipeline.settled;
-
-      expect(views).to.be.empty;
-      expect(error.firstCall.firstArg.message).to.equal('pipeline failure');
-    });
+    }
   });
 });
