@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The scroll position resets whenever the applied filters change, including `clearFilter` and column changes that affect filtering, and no longer on writes that leave them unchanged.
 - **BREAKING:** The header's `state` property is removed, so header templates can no longer read the grid state through `ctx.parent.state`.
 - Headers, and their templates, re-render only when their column, sort, sort mode, resize or filter-editor state changes. Other headers no longer re-render on each pointer move of a resize.
+- The filter row re-renders only when its editor, the filters or the columns change. Sorting no longer re-renders it.
 
 ### Deprecated
 

@@ -176,6 +176,21 @@ describe('Grid UI filter', () => {
       TDD.assertHasHeaderFilterStyle('id');
     });
 
+    it('Selects the input when the editor opens', async () => {
+      await TDD.activateFilterRow('name');
+
+      const focused = TDD.filterRow.element.shadowRoot!.activeElement;
+      expect(focused === TDD.filterRow.input).to.be.true;
+    });
+
+    it('Sorting does not re-render the filter row', async () => {
+      const render = sinon.spy(TDD.filterRow.element as any, 'render');
+
+      await TDD.sort({ key: 'name', direction: 'ascending' });
+
+      expect(render.callCount).to.equal(0);
+    });
+
     const unfilterable: [string, () => Promise<unknown>][] = [
       ['hidden', () => TDD.updateColumns({ field: 'name', hidden: true })],
       ['made non-filterable', () => TDD.updateColumns({ field: 'name', filterable: false })],

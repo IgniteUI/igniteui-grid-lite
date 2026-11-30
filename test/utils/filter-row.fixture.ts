@@ -34,7 +34,7 @@ export default class FilterRowFixture<T extends object> {
   }
 
   public get active() {
-    return this.element.active;
+    return this.element.state.open !== undefined;
   }
 
   public get input() {

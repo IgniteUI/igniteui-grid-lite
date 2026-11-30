@@ -15,7 +15,7 @@ import { DataPipeline } from '../controllers/pipeline.js';
 import { createStateController } from '../controllers/state.js';
 import { addA11y, headerRowsFor } from '../internal/a11y.js';
 import { DEFAULT_SORT_MODE, FOCUS_WITHIN, NO_SCROLL } from '../internal/constants.js';
-import { COLUMN_UPDATE_CONTEXT, GRID_STATE_CONTEXT } from '../internal/context.js';
+import { COLUMN_UPDATE_CONTEXT } from '../internal/context.js';
 import { getElementFromEventPath } from '../internal/element-from-event-path.js';
 import { EventEmitterBase } from '../internal/mixins/event-emitter.js';
 import { registerComponent } from '../internal/register.js';
@@ -157,9 +157,7 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
   private readonly _a11y = addA11y(this, 'grid');
 
   protected readonly _domController = createDomController<T>(this);
-  protected readonly _stateController = createStateController(this, this._domController, () =>
-    this._stateProvider.updateObservers()
-  );
+  protected readonly _stateController = createStateController(this, this._domController);
   private readonly _pipeline = new DataPipeline<T>(this, (view) => {
     this._dataState = view;
   });
@@ -169,11 +167,6 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
     this,
     headerActions(this._stateController)
   );
-
-  protected readonly _stateProvider = new ContextProvider(this, {
-    context: GRID_STATE_CONTEXT,
-    initialValue: this._stateController,
-  });
 
   protected readonly _columnUpdateProvider = new ContextProvider(this, {
     context: COLUMN_UPDATE_CONTEXT,
@@ -369,12 +362,12 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
     this._pipeline.run(this._source, this._model.query);
 
     // Headers re-render only when one of these values changed.
-    const { resizing, filtering } = this._stateController;
+    const { resizing, filterEditor } = this._stateController;
     this._headerState.sync({
       sorting: this._model.query.sorting,
       sortMode: this.sortingOptions.mode,
       resizing: resizing.indicatorActive,
-      filterEditor: filtering.editorColumn,
+      filterEditor: filterEditor.state.open?.column.field,
     });
 
     super.update(props);
@@ -579,6 +572,7 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
       filterable
         ? html`<igc-grid-lite-filter-row
             style=${styleMap(this._domController.columnSizes)}
+            .state=${this._stateController.filterEditor.state}
           ></igc-grid-lite-filter-row>`
         : nothing
     );

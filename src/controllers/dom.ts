@@ -1,12 +1,11 @@
 import { IgcVirtualScrollComponent } from 'igniteui-webcomponents';
 import type { ReactiveController } from 'lit';
 import type { StyleInfo } from 'lit/directives/style-map.js';
-import type IgcFilterRow from '../components/filter-row.js';
 import type IgcGridLiteRow from '../components/row.js';
 import { addBodyFocus } from '../internal/body-focus.js';
 import { SCROLL_STATE_CHANGE } from '../internal/constants.js';
 import { registerGridIcons } from '../internal/icon-registry.js';
-import { GRID_FILTER_ROW_TAG, GRID_ROW_TAG } from '../internal/tags.js';
+import { GRID_ROW_TAG } from '../internal/tags.js';
 import type { ColumnConfiguration, GridHost } from '../internal/types.js';
 import { applyColumnWidths } from '../internal/utils.js';
 
@@ -43,10 +42,6 @@ class GridDOMController<T extends object> implements ReactiveController {
   }
 
   public columnSizes: StyleInfo = {};
-
-  public get filterRow(): IgcFilterRow<T> | null {
-    return this._host.renderRoot.querySelector<IgcFilterRow<T>>(GRID_FILTER_ROW_TAG);
-  }
 
   public get rows(): IgcGridLiteRow<T>[] {
     return Array.from(this._host.renderRoot.querySelectorAll<IgcGridLiteRow<T>>(GRID_ROW_TAG));
