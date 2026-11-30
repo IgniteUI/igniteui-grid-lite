@@ -13,6 +13,7 @@ import { html, LitElement, nothing, type PropertyValues } from 'lit';
 import { property, query } from 'lit/decorators.js';
 import { ifDefined } from 'lit/directives/if-defined.js';
 import type { FilterEventType } from '../controllers/filter.js';
+import { isShown, type ShownEntry } from '../controllers/filter-editor.js';
 import type { FilterEntry } from '../controllers/model.js';
 import type { StateController } from '../controllers/state.js';
 import { addA11y, FILTER_ROW_INDEX } from '../internal/a11y.js';
@@ -37,9 +38,6 @@ const MAX_PREVIEW_CHIPS = 3;
 /** Filter row accessible name. */
 const FILTER_ROW_LABEL = 'Column filters';
 
-/** A resolved entry: the filter row shows only these. */
-type ShownEntry<T> = Required<FilterEntry<T>>;
-
 /** A draft commit adds or modifies. Removal has its own path. */
 type DraftCommit = Exclude<FilterEventType, 'remove'>;
 
@@ -49,10 +47,6 @@ type ExpressionChipProps<T> = {
   onRemove: (e: Event) => Promise<void>;
   onSelect: (e: Event) => Promise<void>;
 };
-
-function isShown<T>(entry: FilterEntry<T>): entry is ShownEntry<T> {
-  return entry.resolved !== undefined;
-}
 
 function prefixedIcon(icon?: string) {
   return html`
