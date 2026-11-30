@@ -1,4 +1,6 @@
 import { elementUpdated, expect, fixture, fixtureCleanup, html, nextFrame } from '@open-wc/testing';
+import sinon from 'sinon';
+import type { IgcGridLiteColumn } from '../src/components/column.js';
 import { IgcGridLite } from '../src/components/grid.js';
 import { GRID_COLUMN_TAG } from '../src/internal/tags.js';
 import type { ColumnConfiguration } from '../src/internal/types.js';
@@ -394,5 +396,131 @@ describe('Grid properties (expressions before first update)', () => {
     await mount(grid);
 
     expect(grid.sortingExpressions).to.be.empty;
+  });
+});
+
+describe('Grid properties (expressions resolve against current columns)', () => {
+  type Item = { id: number; name: string };
+
+  // Reverse code point order: b > a > B > A.
+  const comparer = (a: string, b: string) => (a < b ? 1 : a > b ? -1 : 0);
+  const items: Item[] = [
+    { id: 1, name: 'A' },
+    { id: 2, name: 'B' },
+    { id: 3, name: 'a' },
+    { id: 4, name: 'b' },
+  ];
+  const plainColumns: ColumnConfiguration<Item>[] = [
+    { field: 'id', dataType: 'number' },
+    { field: 'name', sortable: true, filterable: true },
+  ];
+  const configuredColumns: ColumnConfiguration<Item>[] = [
+    { field: 'id', dataType: 'number' },
+    { field: 'name', sortable: true, sortingCaseSensitive: true, sortConfiguration: { comparer } },
+  ];
+
+  async function mount(columns?: ColumnConfiguration<Item>[]) {
+    IgcGridLite.register();
+    const grid = document.createElement(IgcGridLite.tagName) as IgcGridLite<Item>;
+    grid.data = items;
+
+    if (columns) {
+      grid.columns = columns;
+    }
+
+    await fixture(grid);
+    await grid._pipelineComplete;
+    return grid;
+  }
+
+  function names(grid: IgcGridLite<Item>) {
+    return grid.dataView.map((r) => r.name);
+  }
+
+  afterEach(() => {
+    sinon.restore();
+    fixtureCleanup();
+  });
+
+  it('applies the column sort configuration to sorting set after render, before its column', async () => {
+    const grid = await mount();
+
+    grid.sortingExpressions = [{ key: 'name', direction: 'ascending' }];
+    await grid._pipelineComplete;
+
+    grid.columns = configuredColumns;
+    await grid._pipelineComplete;
+
+    expect(names(grid)).to.eql(['b', 'a', 'B', 'A']);
+  });
+
+  it('keeps a filter set after render, before its column, and applies it once the column arrives', async () => {
+    const grid = await mount();
+
+    grid.filterExpressions = [{ key: 'name', condition: 'contains', searchTerm: 'a' }];
+    await grid._pipelineComplete;
+
+    // Unresolved: reported back, no effect yet.
+    expect(grid.filterExpressions).lengthOf(1);
+    expect(grid.dataView).lengthOf(items.length);
+
+    grid.columns = plainColumns;
+    await grid._pipelineComplete;
+
+    expect(names(grid)).to.eql(['A', 'a']);
+  });
+
+  it('follows a later change of the column sort configuration', async () => {
+    const grid = await mount(plainColumns);
+
+    grid.sortingExpressions = [{ key: 'name', direction: 'ascending' }];
+    await grid._pipelineComplete;
+
+    grid.columns = configuredColumns;
+    await grid._pipelineComplete;
+
+    expect(names(grid)).to.eql(['b', 'a', 'B', 'A']);
+  });
+
+  it('follows a later change of the column filtering case sensitivity', async () => {
+    IgcGridLite.register();
+    const grid = await fixture<IgcGridLite<Item>>(html`
+      <igc-grid-lite .data=${items}>
+        <igc-grid-lite-column field="name" filterable></igc-grid-lite-column>
+      </igc-grid-lite>
+    `);
+    await nextFrame();
+
+    grid.filterExpressions = [{ key: 'name', condition: 'contains', searchTerm: 'a' }];
+    await grid._pipelineComplete;
+    expect(names(grid)).to.eql(['A', 'a']);
+
+    const column = grid.querySelector<IgcGridLiteColumn<Item>>(GRID_COLUMN_TAG)!;
+    column.filteringCaseSensitive = true;
+    await elementUpdated(column);
+    await grid._pipelineComplete;
+
+    expect(names(grid)).to.eql(['a']);
+  });
+
+  it('keeps a filter condition its column data type lacks, without effect', async () => {
+    const error = sinon.stub(console, 'error');
+    const warn = sinon.stub(console, 'warn');
+    const grid = await mount(plainColumns);
+
+    grid.filterExpressions = [{ key: 'name', condition: 'contains', searchTerm: 'a' }];
+    await grid._pipelineComplete;
+    expect(names(grid)).to.eql(['A', 'a']);
+
+    // `number` offers no `contains`.
+    grid.filterExpressions = [
+      { key: 'id', condition: 'contains', searchTerm: 1 } as unknown as FilterExpression<Item>,
+    ];
+    await grid._pipelineComplete;
+
+    expect(grid.filterExpressions).lengthOf(1);
+    expect(grid.dataView).lengthOf(items.length);
+    expect(error.callCount).to.equal(0);
+    expect(warn.callCount).to.equal(1);
   });
 });
