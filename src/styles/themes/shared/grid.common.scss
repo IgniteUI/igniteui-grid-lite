@@ -12,4 +12,8 @@ $theme: $base;
 	[part~='resize-indicator'] {
 		background-color: var-get($theme, 'resize-line-color');
 	}
+
+	[part~='empty'] {
+		color: var-get($theme, 'content-text-color');
+	}
 }

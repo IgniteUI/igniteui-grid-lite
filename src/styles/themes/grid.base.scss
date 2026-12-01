@@ -42,3 +42,12 @@ igc-virtual-scroll {
 [part='column-sink'] {
 	display: none;
 }
+
+// Over the empty body. Column 1: an auto-placed item would add a column.
+[part~='empty'] {
+	grid-row: virtualized-container;
+	grid-column: 1;
+	place-self: center;
+	z-index: var(--z-index-base);
+	padding: $ig-cells-padding;
+}

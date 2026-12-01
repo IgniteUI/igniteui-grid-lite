@@ -9,6 +9,7 @@ import { eventOptions, property, state } from 'lit/decorators.js';
 import { cache } from 'lit/directives/cache.js';
 import { live } from 'lit/directives/live.js';
 import { styleMap } from 'lit/directives/style-map.js';
+import { addBodyOverlay } from '../controllers/body-overlay.js';
 import { createDomController } from '../controllers/dom.js';
 import { HeaderStateProvider, headerActions } from '../controllers/header-state.js';
 import { addLocale } from '../controllers/locale.js';
@@ -138,6 +139,14 @@ export interface IgcGridLiteEventMap<T extends object = any> {
  * @fires filtering - Emitted when filtering is initiated through the UI.
  * @fires filtered - Emitted when a filter operation initiated through the UI has completed.
  *
+ * @slot empty - Shown when the grid has no records. Default: "No records".
+ * @slot no-matches - Shown when the applied filters match no records. Default: the `empty` content, else "No matching records".
+ *
+ * @csspart empty - The message row of `empty` and `no-matches`.
+ *
+ * @cssstate empty - No records and no applied filters.
+ * @cssstate no-matches - The applied filters match no records.
+ *
  */
 export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGridLiteEventMap<T>> {
   public static get tagName() {
@@ -157,11 +166,13 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
   }
 
   private readonly _a11y = addA11y(this, 'grid');
+  private readonly _overlay = addBodyOverlay(this);
   private readonly _localeController = addLocale(this);
 
   protected readonly _domController = createDomController<T>(this);
   protected readonly _stateController = createStateController(this, this._domController);
-  private readonly _pipeline = new DataPipeline<T>(this, (view) => {
+  private readonly _pipeline = new DataPipeline<T>(this, (view, query) => {
+    this._viewFilters = query.filtering;
     this._dataState = view;
   });
 
@@ -180,6 +191,10 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
 
   @state()
   protected _dataState: T[] = [];
+
+  /** Filters of `_dataState`. Newer ones may still run. `@state`: a hook may return the same array. */
+  @state()
+  private _viewFilters: ResolvedFilterGroup<T>[] = [];
 
   /** The pipeline input. A copy per data change: `requestUpdate('data')` after an in-place change runs it. */
   private _source: T[] = [];
@@ -367,9 +382,11 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
 
     this._domController.setColumns(columns);
 
-    // Row count includes the header rows. Only visible columns are indexed.
+    this._overlay.sync({ records: this._dataState.length, filters: this._viewFilters });
+
+    // Header, data and overlay rows. Only visible columns are indexed.
     this._a11y.set({
-      ariaRowCount: `${headerRowsFor(columns) + this._dataState.length}`,
+      ariaRowCount: `${headerRowsFor(columns) + this._dataState.length + this._overlay.ariaRows}`,
       ariaColCount: `${visibleColumns(columns).length}`,
     });
 
@@ -402,12 +419,6 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
     super.update(props);
   }
 
-  protected override createRenderRoot(): HTMLElement | DocumentFragment {
-    const root = super.createRenderRoot();
-    root.addEventListener('slotchange', this._handleSlotChange.bind(this));
-    return root;
-  }
-
   protected override firstUpdated(): void {
     this.updateComplete.then(() => {
       if (this.autoGenerate && !this._hasAssignedColumns()) {
@@ -418,7 +429,7 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
 
   /** The column elements assigned to the slot, either direct or nested in a container. */
   private _assignedColumns(): Element[] {
-    const slot = this.renderRoot.querySelector('slot') as HTMLSlotElement;
+    const slot = this.renderRoot.querySelector('slot:not([name])') as HTMLSlotElement;
     const tag = IgcGridLiteColumn.tagName;
 
     return slot
@@ -615,9 +626,10 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
 
   protected override render() {
     return html`
-      <slot part="column-sink"></slot>
+      <slot part="column-sink" @slotchange=${this._handleSlotChange}></slot>
       ${this._stateController.resizing.renderIndicator()} ${this._renderHeaderRow()}
       ${this._renderFilterRow()} ${this._renderBody()}
+      ${this._overlay.render(this._stateController.columns)}
     `;
   }
 }

@@ -15,7 +15,7 @@ const BUILT_IN = {
 /** Turns the data and the query into the view. See `pipeline.spec.md`. */
 export class DataPipeline<T extends object> {
   readonly #grid: IgcGridLite<T>;
-  readonly #onView: (view: T[]) => void;
+  readonly #onView: (view: T[], query: Query<T>) => void;
 
   /** The last run's inputs. */
   #data?: T[];
@@ -24,7 +24,7 @@ export class DataPipeline<T extends object> {
   /** Never rejects. */
   #latest: Promise<void> = Promise.resolve();
 
-  constructor(grid: IgcGridLite<T>, onView: (view: T[]) => void) {
+  constructor(grid: IgcGridLite<T>, onView: (view: T[], query: Query<T>) => void) {
     this.#grid = grid;
     this.#onView = onView;
   }
@@ -48,7 +48,7 @@ export class DataPipeline<T extends object> {
     const run: Promise<void> = this.#viewFor([...data], query).then(
       (view) => {
         if (run === this.#latest) {
-          this.#onView(view);
+          this.#onView(view, query);
         }
       },
       // biome-ignore lint/suspicious/noConsole: hooks are user code; a swallowed error hides bugs

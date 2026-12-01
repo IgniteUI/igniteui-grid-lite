@@ -25,6 +25,11 @@ export const PAGES = [
     description: 'Formatter, Intl options as property and attribute, grid and global locale.',
   },
   {
+    href: 'empty.html',
+    title: 'Empty state',
+    description: 'No records and no matches: built-in text, slotted content, states.',
+  },
+  {
     href: 'columns.html',
     title: 'Columns',
     description:
