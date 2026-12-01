@@ -2,7 +2,7 @@ import { aTimeout, expect } from '@open-wc/testing';
 import sinon from 'sinon';
 import type { IgcGridLite } from '../src/components/grid.js';
 import { GridModel } from '../src/controllers/model.js';
-import { DataPipeline } from '../src/controllers/pipeline.js';
+import { DataPipeline, type PipelineActivity } from '../src/controllers/pipeline.js';
 import type { DataPipelineConfiguration, DataPipelineParams } from '../src/internal/types.js';
 import { deferredHook, type HookCall } from './utils/pipeline-hooks.js';
 
@@ -26,12 +26,17 @@ function setup(hooks?: DataPipelineConfiguration<Item>) {
   // The pipeline reads only the hooks off the grid.
   const grid = { dataPipelineConfiguration: hooks } as IgcGridLite<Item>;
   const views: Item[][] = [];
-  const pipeline = new DataPipeline<Item>(grid, (view) => views.push(view));
+  const activities: PipelineActivity[] = [];
+  const pipeline = new DataPipeline<Item>(
+    grid,
+    (view) => views.push(view),
+    (activity) => activities.push(activity)
+  );
   const model = new GridModel<Item>(() => {});
 
   model.setColumns([{ field: 'id', dataType: 'number' }, { field: 'name' }]);
 
-  return { grid, pipeline, model, views };
+  return { grid, pipeline, model, views, activities };
 }
 
 describe('DataPipeline', () => {
@@ -194,6 +199,57 @@ describe('DataPipeline', () => {
         expect(views.map(ids)).to.eql([[1, 2, 3]]);
         expect(error.firstCall.firstArg.message).to.equal(FAILURE);
       });
+
+      it(`a ${kind} hook ends the busy activity`, async () => {
+        sinon.stub(console, 'error');
+        const { pipeline, model, activities } = setup({ sort: fail });
+
+        pipeline.run(items, model.query);
+        await pipeline.settled;
+
+        expect(activities).to.eql(['busy', 'idle']);
+      });
     }
+  });
+
+  describe('Activity', () => {
+    it('is busy while the latest run waits on a hook', async () => {
+      const calls: HookCall<Item>[] = [];
+      const { pipeline, model, activities } = setup({ filter: deferredHook(calls) });
+
+      pipeline.run(items, model.query);
+      await aTimeout(0);
+      expect(activities).to.eql(['busy']);
+
+      calls[0].resolve(items);
+      await pipeline.settled;
+      expect(activities).to.eql(['busy', 'idle']);
+    });
+
+    it('stays busy until the latest of overlapping runs settles', async () => {
+      const calls: HookCall<Item>[] = [];
+      const { pipeline, model, activities } = setup({ filter: deferredHook(calls) });
+
+      pipeline.run(items, model.query);
+      pipeline.run([...items], model.query);
+      await aTimeout(0);
+
+      calls[0].resolve(items);
+      await aTimeout(0);
+      expect(activities).to.eql(['busy']);
+
+      calls[1].resolve(items);
+      await pipeline.settled;
+      expect(activities).to.eql(['busy', 'idle']);
+    });
+
+    it('stays idle without hooks', async () => {
+      const { pipeline, model, activities } = setup();
+
+      pipeline.run(items, model.query);
+      await pipeline.settled;
+
+      expect(activities).to.be.empty;
+    });
   });
 });

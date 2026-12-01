@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Empty state · Grid Lite demos</title>
+  <link rel="stylesheet" href="./shared/styles.css" />
+  <style>
+    igc-grid-lite::part(empty) {
+      font-style: italic;
+    }
+
+    igc-grid-lite:state(no-matches)::part(empty) {
+      color: var(--ig-warn-700);
+    }
+  </style>
+</head>
+<body class="ig-typography">
+  <script type="module" src="./empty.ts"></script>
+</body>
+</html>

@@ -8,7 +8,7 @@ It has no DOM and no rendering. Every rule below can be tested without a grid.
 flowchart LR
   input["data + query"] --> filter["Filter<br/>filter hook, or built-in"]
   filter --> sort["Sort<br/>sort hook, or built-in"]
-  sort --> view["onView(view)"]
+  sort --> view["onView(view, query)"]
 ```
 
 How it works:
@@ -17,6 +17,8 @@ How it works:
 2. **A run filters, then sorts,** on a copy of the data. A configured hook replaces its built-in step.
 3. **The latest run wins.** When a run finishes after a newer one started, its view is dropped.
 4. **`settled`** resolves once the latest run has handed over its view, or failed.
+
+`onView` also gets the query the view came from. Newer queries may still be running.
 
 ## Concepts
 
@@ -85,6 +87,10 @@ A hook that rejects or throws fails the run:
 - the previous view stays
 - the error goes to `console.error`
 - `settled` resolves
+
+## Activity
+
+`onActivity` gets `busy` when a run with hooks starts, and `idle` when the latest run settles or a run without hooks starts. Changes only. `idle` comes before the view, so the host updates once. See `loading.spec.md`.
 
 ## In the grid
 

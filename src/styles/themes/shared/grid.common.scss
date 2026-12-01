@@ -3,6 +3,9 @@
 
 $theme: $base;
 
+// The rows stay readable under the loading scrim.
+$scrim-opacity: 60%;
+
 :host {
 	igc-virtual-scroll {
 		background: var-get($theme, 'content-background');
@@ -11,5 +14,13 @@ $theme: $base;
 	
 	[part~='resize-indicator'] {
 		background-color: var-get($theme, 'resize-line-color');
+	}
+
+	[part~='empty'] {
+		color: var-get($theme, 'content-text-color');
+	}
+
+	[part~='loading'] {
+		background: color-mix(in srgb, var-get($theme, 'content-background') $scrim-opacity, transparent);
 	}
 }

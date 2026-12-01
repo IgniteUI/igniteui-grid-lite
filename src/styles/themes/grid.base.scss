@@ -15,9 +15,15 @@
 	box-shadow: 0 0 0 rem(1px) var(--grid-border-color);
 }
 
-igc-virtual-scroll {
+// One cell for the body and its overlays: auto-placed, they would add columns.
+igc-virtual-scroll,
+[part~='empty'],
+[part~='loading'] {
 	grid-row: virtualized-container;
-	
+	grid-column: 1;
+}
+
+igc-virtual-scroll {
 	// Size from the grid track, not the fixed library default.
 	height: auto;
 	
@@ -41,4 +47,20 @@ igc-virtual-scroll {
 
 [part='column-sink'] {
 	display: none;
+}
+
+[part~='empty'],
+[part~='loading'] {
+	z-index: var(--z-index-base);
+}
+
+[part~='empty'] {
+	place-self: center;
+	padding: $ig-cells-padding;
+}
+
+// Stretched over the body, the scrim takes the rows' pointer input. Its content centers.
+[part~='loading'] {
+	display: grid;
+	place-items: center;
 }

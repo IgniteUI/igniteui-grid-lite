@@ -19,10 +19,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Grid `locale`: the locale of `formatOptions`. Without it the grid follows the Ignite UI global locale: the last `setCurrentI18n` or `<html lang>` change, `en-US` by default.
 - `formattedValue` in the cell template context and on `IgcGridLiteCell`: the formatted text, next to the raw `value`.
 - `igniteui-i18n-core` is a direct dependency.
+- Grid `loading`: a scrim with a circular progress over the body. Remote data hooks show it on their own: at once over no rows, else after a moment. The `loading` slot replaces the progress. Style it through `::part(loading)` and `:state(loading)`. The grid sets `aria-busy` meanwhile.
+- Empty state: "No records", or "No matching records" when filters match nothing, in a polite live region. The `empty` and `no-matches` slots replace the text; `no-matches` falls back to `empty`. Style it through `::part(empty)`, `:state(empty)` and `:state(no-matches)`.
 
 ### Changed
 
 - Cells without a template show `String(value)`: an array value shows `1,2`, not `12`.
+- With no rows, `aria-rowcount` counts the message row.
 - **BREAKING:** `sortingExpressions`, `filterExpressions` and the `sorting`, `filtering` and `filtered` event payloads return expressions as given. A `'contains'` condition reads back as `'contains'`, not as the operation. Omitted `caseSensitive`, `comparer` and `criteria` read back as `undefined`.
 - Column changes that leave sorting and filtering unaffected (width, visibility, header, templates), and setting the same expressions again, no longer re-run the data pipeline or the remote data hooks.
 - Filters created in the filter row store their condition by name (`'contains'`) and follow the column's `filteringCaseSensitive`, like filters set through the API.
