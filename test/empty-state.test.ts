@@ -2,23 +2,10 @@ import { expect, fixture, html, nextFrame } from '@open-wc/testing';
 import type { IgcGridLite } from '../src/components/grid.js';
 import { ariaOf } from '../src/internal/a11y.js';
 import type { ColumnConfiguration } from '../src/internal/types.js';
-import type { FilterExpression } from '../src/operations/filter/types.js';
 import GridTestFixture from './utils/grid-fixture.js';
+import { NO_MATCH, overlayStates, slotText } from './utils/overlay.js';
 import { deferredHook, type HookCall } from './utils/pipeline-hooks.js';
 import data, { type TestData } from './utils/test-data.js';
-
-const NO_MATCH: FilterExpression<TestData> = {
-  key: 'name',
-  condition: 'contains',
-  searchTerm: 'zzz',
-};
-
-function slotText(grid: HTMLElement, slot: string, text: string): void {
-  const element = document.createElement('div');
-  element.slot = slot;
-  element.textContent = text;
-  grid.append(element);
-}
 
 class EmptyStateFixture extends GridTestFixture<TestData> {
   public get message(): HTMLElement | null {
@@ -37,7 +24,7 @@ class EmptyStateFixture extends GridTestFixture<TestData> {
   }
 
   public states(): string[] {
-    return ['empty', 'no-matches'].filter((state) => this.grid.matches(`:state(${state})`));
+    return overlayStates(this.grid);
   }
 
   public async slotText(slot: string, text: string) {
@@ -82,6 +69,14 @@ describe('Empty state', () => {
 
       // One header row and the message row.
       expect(ariaOf(TDD.grid)!.ariaRowCount).to.equal('2');
+    });
+
+    it('overlays the body without moving it', () => {
+      const grid = TDD.grid.getBoundingClientRect();
+      const body = TDD.gridBody.getBoundingClientRect();
+
+      expect(body.left).to.equal(grid.left);
+      expect(body.width).to.be.greaterThan(0);
     });
 
     it('shows rows again when data arrives', async () => {
@@ -129,13 +124,13 @@ describe('Empty state', () => {
       expect(TDD.states()).to.eql(['no-matches']);
     });
 
-    it('keeps the message of the shown view while a remote run is pending', async () => {
+    it('shows no "No records" while a remote run clears the filters', async () => {
       const calls: HookCall<TestData>[] = [];
       TDD.grid.dataPipelineConfiguration = { filter: deferredHook(calls) };
 
-      // The filters clear, but the shown view is still the no-match one.
+      // The filters clear, but no rows show yet: loading, at once.
       await TDD.clearFilter();
-      expect(TDD.states()).to.eql(['no-matches']);
+      expect(TDD.states()).to.eql(['loading']);
 
       calls[0].resolve(data);
       await TDD.grid._pipelineComplete;

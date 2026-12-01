@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Grid `locale`: the locale of `formatOptions`. Without it the grid follows the Ignite UI global locale: the last `setCurrentI18n` or `<html lang>` change, `en-US` by default.
 - `formattedValue` in the cell template context and on `IgcGridLiteCell`: the formatted text, next to the raw `value`.
 - `igniteui-i18n-core` is a direct dependency.
+- Grid `loading`: a scrim with a circular progress over the body. Remote data hooks show it on their own: at once over no rows, else after a moment. The `loading` slot replaces the progress. Style it through `::part(loading)` and `:state(loading)`. The grid sets `aria-busy` meanwhile.
 - Empty state: "No records", or "No matching records" when filters match nothing, in a polite live region. The `empty` and `no-matches` slots replace the text; `no-matches` falls back to `empty`. Style it through `::part(empty)`, `:state(empty)` and `:state(no-matches)`.
 
 ### Changed

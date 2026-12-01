@@ -1,4 +1,5 @@
 import type { IgcGridLite } from '../components/grid.js';
+import type { DataPipelineConfiguration } from '../internal/types.js';
 import { filterRecords } from '../operations/filter.js';
 import { sortRecords } from '../operations/sort.js';
 import type { Query } from './model.js';
@@ -12,10 +13,19 @@ const BUILT_IN = {
   sort: <T>(data: T[], query: Query<T>) => sortRecords(data, query.sorting),
 };
 
+/** `busy` while the latest run waits on a hook. */
+export type PipelineActivity = 'busy' | 'idle';
+
+/** What a failed run hands over: nothing, the previous view stays. */
+const FAILED = Symbol('failed');
+
 /** Turns the data and the query into the view. See `pipeline.spec.md`. */
 export class DataPipeline<T extends object> {
   readonly #grid: IgcGridLite<T>;
   readonly #onView: (view: T[], query: Query<T>) => void;
+  readonly #onActivity: (activity: PipelineActivity) => void;
+
+  #activity: PipelineActivity = 'idle';
 
   /** The last run's inputs. */
   #data?: T[];
@@ -24,9 +34,14 @@ export class DataPipeline<T extends object> {
   /** Never rejects. */
   #latest: Promise<void> = Promise.resolve();
 
-  constructor(grid: IgcGridLite<T>, onView: (view: T[], query: Query<T>) => void) {
+  constructor(
+    grid: IgcGridLite<T>,
+    onView: (view: T[], query: Query<T>) => void,
+    onActivity: (activity: PipelineActivity) => void
+  ) {
     this.#grid = grid;
     this.#onView = onView;
+    this.#onActivity = onActivity;
   }
 
   /** Resolves once the latest run, even one started meanwhile, has handed over or failed. */
@@ -44,23 +59,43 @@ export class DataPipeline<T extends object> {
     this.#data = data;
     this.#query = query;
 
-    // Only the latest run hands over its view.
-    const run: Promise<void> = this.#viewFor([...data], query).then(
-      (view) => {
-        if (run === this.#latest) {
+    const hooks = this.#grid.dataPipelineConfiguration ?? {};
+    this.#setActivity(STEPS.some((step) => hooks[step]) ? 'busy' : 'idle');
+
+    // Only the latest run ends the activity and hands over its view, in one host update.
+    const run: Promise<void> = this.#viewFor([...data], query, hooks)
+      .catch((error): typeof FAILED => {
+        // biome-ignore lint/suspicious/noConsole: hooks are user code; a swallowed error hides bugs
+        console.error(error);
+        return FAILED;
+      })
+      .then((view) => {
+        if (run !== this.#latest) {
+          return;
+        }
+
+        this.#setActivity('idle');
+
+        if (view !== FAILED) {
           this.#onView(view, query);
         }
-      },
-      // biome-ignore lint/suspicious/noConsole: hooks are user code; a swallowed error hides bugs
-      (error) => console.error(error)
-    );
+      });
 
     this.#latest = run;
   }
 
-  async #viewFor(data: T[], query: Query<T>): Promise<T[]> {
+  /** Reports changes only. */
+  #setActivity(activity: PipelineActivity): void {
+    if (activity === this.#activity) {
+      return;
+    }
+
+    this.#activity = activity;
+    this.#onActivity(activity);
+  }
+
+  async #viewFor(data: T[], query: Query<T>, hooks: DataPipelineConfiguration<T>): Promise<T[]> {
     const grid = this.#grid;
-    const hooks = grid.dataPipelineConfiguration ?? {};
     let view = data;
 
     for (const type of STEPS) {

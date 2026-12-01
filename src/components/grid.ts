@@ -12,6 +12,7 @@ import { styleMap } from 'lit/directives/style-map.js';
 import { addBodyOverlay } from '../controllers/body-overlay.js';
 import { createDomController } from '../controllers/dom.js';
 import { HeaderStateProvider, headerActions } from '../controllers/header-state.js';
+import { addLoading } from '../controllers/loading.js';
 import { addLocale } from '../controllers/locale.js';
 import { DataPipeline } from '../controllers/pipeline.js';
 import { createStateController } from '../controllers/state.js';
@@ -139,11 +140,14 @@ export interface IgcGridLiteEventMap<T extends object = any> {
  * @fires filtering - Emitted when filtering is initiated through the UI.
  * @fires filtered - Emitted when a filter operation initiated through the UI has completed.
  *
+ * @slot loading - Shown over the body while loading. Default: an indeterminate circular progress.
  * @slot empty - Shown when the grid has no records. Default: "No records".
  * @slot no-matches - Shown when the applied filters match no records. Default: the `empty` content, else "No matching records".
  *
+ * @csspart loading - The scrim over the body while loading.
  * @csspart empty - The message row of `empty` and `no-matches`.
  *
+ * @cssstate loading - `loading` is set, or a remote data hook has been running for a moment. Takes priority over `empty` and `no-matches`.
  * @cssstate empty - No records and no applied filters.
  * @cssstate no-matches - The applied filters match no records.
  *
@@ -171,10 +175,17 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
 
   protected readonly _domController = createDomController<T>(this);
   protected readonly _stateController = createStateController(this, this._domController);
-  private readonly _pipeline = new DataPipeline<T>(this, (view, query) => {
-    this._viewFilters = query.filtering;
-    this._dataState = view;
-  });
+  private readonly _loadingController = addLoading(this);
+  private readonly _pipeline = new DataPipeline<T>(
+    this,
+    (view, query) => {
+      this._viewFilters = query.filtering;
+      this._dataState = view;
+    },
+    (activity) => {
+      this._loadingController.activity = activity;
+    }
+  );
 
   /** What the headers read and do. Synced in `update()`. */
   private readonly _headerState = new HeaderStateProvider<T>(
@@ -273,6 +284,17 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
    */
   @property()
   public locale?: string;
+
+  /**
+   * Shows the loading overlay over the body, e.g. while fetching `data`.
+   *
+   * @remarks
+   * Remote data hooks show it on their own after a moment. This property reads back only what you set.
+   *
+   * @attr loading
+   */
+  @property({ type: Boolean })
+  public loading = false;
 
   /**
    * Set the sort state for the grid.
@@ -382,14 +404,6 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
 
     this._domController.setColumns(columns);
 
-    this._overlay.sync({ records: this._dataState.length, filters: this._viewFilters });
-
-    // Header, data and overlay rows. Only visible columns are indexed.
-    this._a11y.set({
-      ariaRowCount: `${headerRowsFor(columns) + this._dataState.length + this._overlay.ariaRows}`,
-      ariaColCount: `${visibleColumns(columns).length}`,
-    });
-
     // A new `itemTemplate` re-renders every visible row: rebuild only on row input change.
     if (
       columns !== this._rowColumns ||
@@ -406,6 +420,7 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
   protected override update(props: PropertyValues<this>): void {
     this._resetScroll();
     this._pipeline.run(this._source, this._model.query);
+    this._syncOverlay();
 
     // Headers re-render only when one of these values changed.
     const { resizing, filterEditor } = this._stateController;
@@ -448,6 +463,25 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
     }
 
     this._model.setColumns(setColumnsFromData(this.data[0]));
+  }
+
+  /** After the run: the `data` watcher sets the shown view, and the run reports a remote hook. */
+  private _syncOverlay(): void {
+    const { columns } = this._stateController;
+    this._loadingController.loading = this.loading;
+
+    this._overlay.sync({
+      records: this._dataState.length,
+      filters: this._viewFilters,
+      load: this._loadingController.state,
+    });
+
+    // Header, data and overlay rows. Only visible columns are indexed.
+    this._a11y.set({
+      ariaRowCount: `${headerRowsFor(columns) + this._dataState.length + this._overlay.ariaRows}`,
+      ariaColCount: `${visibleColumns(columns).length}`,
+      ariaBusy: this._overlay.ariaBusy,
+    });
   }
 
   /** HACK: a large scrollTop plus a heavy filter broke the scroll position. Reset it per filter change. */

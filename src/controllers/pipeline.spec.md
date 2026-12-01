@@ -88,6 +88,10 @@ A hook that rejects or throws fails the run:
 - the error goes to `console.error`
 - `settled` resolves
 
+## Activity
+
+`onActivity` gets `busy` when a run with hooks starts, and `idle` when the latest run settles or a run without hooks starts. Changes only. `idle` comes before the view, so the host updates once. See `loading.spec.md`.
+
 ## In the grid
 
 Assigning `data` shows the new records unprocessed right away. The run replaces them with the view.

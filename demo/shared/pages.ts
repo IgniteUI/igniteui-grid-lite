@@ -30,6 +30,11 @@ export const PAGES = [
     description: 'No records and no matches: built-in text, slotted content, states.',
   },
   {
+    href: 'loading.html',
+    title: 'Loading',
+    description: 'The loading overlay: set by hand, or shown by slow remote hooks.',
+  },
+  {
     href: 'columns.html',
     title: 'Columns',
     description:
