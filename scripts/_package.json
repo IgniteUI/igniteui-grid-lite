@@ -30,6 +30,7 @@
   "customElements": "custom-elements.json",
   "dependencies": {
     "@lit/context": "~1.1.5",
+    "igniteui-i18n-core": "^2.0.0",
     "igniteui-webcomponents": "~7.5.0",
     "lit": "^3.3.0"
   }

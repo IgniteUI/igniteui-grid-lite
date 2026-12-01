@@ -98,7 +98,7 @@ const UPPER_CASE_RATE = 0.05;
 const AVATAR_COUNT = 100;
 const MIN_AGE = 18;
 const MAX_AGE = 90;
-const MAX_SATISFACTION = 6;
+export const MAX_SATISFACTION = 6;
 
 /** Restarts the sequence per call: the same count yields the same rows. */
 export function createUsers(count = USER_COUNT): User[] {

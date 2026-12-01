@@ -128,5 +128,7 @@ export function createColumnConfiguration<T extends object>(
     filteringCaseSensitive: config.filteringCaseSensitive ?? false,
     headerTemplate: config.headerTemplate,
     cellTemplate: config.cellTemplate,
+    formatter: config.formatter,
+    formatOptions: config.formatOptions,
   } as ColumnConfiguration<T>;
 }

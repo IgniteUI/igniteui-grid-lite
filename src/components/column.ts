@@ -6,12 +6,43 @@ import { registerComponent } from '../internal/register.js';
 import { GRID_COLUMN_TAG } from '../internal/tags.js';
 import type {
   BaseColumnConfiguration,
+  ColumnFormatter,
   ColumnSortConfiguration,
   DataType,
   IgcCellContext,
   IgcHeaderContext,
   Keys,
 } from '../internal/types.js';
+
+const FORMAT_OPTIONS_ATTR = 'format-options';
+
+/** A JSON object, e.g. '{"style":"percent"}'. Anything else: `undefined`. */
+function parseObject(json: string): object | undefined {
+  try {
+    const parsed = JSON.parse(json);
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? parsed
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Reads `format-options`. Anything but a JSON object warns and formats nothing. */
+function parseFormatOptions(json: string | null): Intl.NumberFormatOptions | undefined {
+  if (json === null) {
+    return undefined;
+  }
+
+  const options = parseObject(json);
+
+  if (!options) {
+    // biome-ignore lint/suspicious/noConsole: the attribute is user input that silently does nothing
+    console.warn(`'${FORMAT_OPTIONS_ATTR}' takes a JSON object, not ${json}. Ignored.`);
+  }
+
+  return options;
+}
 
 /**
  * @element igc-grid-lite-column
@@ -90,6 +121,24 @@ export class IgcGridLiteColumn<T extends object = any>
   /** Custom cell template for the column. */
   @property({ attribute: false })
   public cellTemplate?: (params: IgcCellContext<T, any>) => unknown;
+
+  /**
+   * Turns a cell value into the text the cell shows. Takes precedence over `formatOptions`.
+   * Sorting and filtering use the raw value: `'US'` shown as `'United States'` does not match the filter term `'United'`.
+   */
+  @property({ attribute: false })
+  public formatter?: ColumnFormatter<T, any>;
+
+  /**
+   * `Intl.NumberFormat` options for the cell text of a `number` column.
+   *
+   * @attr format-options - JSON, e.g. `format-options='{"style":"percent"}'`.
+   */
+  @property({
+    attribute: FORMAT_OPTIONS_ATTR,
+    converter: { fromAttribute: parseFormatOptions },
+  })
+  public formatOptions?: Intl.NumberFormatOptions;
 
   protected override update(props: PropertyValues<this>): void {
     if (this.hasUpdated && props.size > 0) {

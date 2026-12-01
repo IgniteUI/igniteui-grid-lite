@@ -2,6 +2,7 @@ import { html, LitElement, type PropertyValues } from 'lit';
 import { property } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { addA11y, headerRowsFor } from '../internal/a11y.js';
+import { type CellText, createCellText } from '../internal/format.js';
 import { registerComponent } from '../internal/register.js';
 import { addStates } from '../internal/states.js';
 import { GRID_ROW_TAG } from '../internal/tags.js';
@@ -52,6 +53,14 @@ export default class IgcGridLiteRow<T extends object> extends LitElement {
   @property({ attribute: false })
   public last = false;
 
+  /**
+   * Set by the grid: the formatted text of each cell.
+   *
+   * @internal
+   */
+  @property({ attribute: false })
+  public _cellText: CellText<T> = createCellText([]);
+
   public get cells(): IgcGridLiteCell<T>[] {
     return Array.from(
       this.renderRoot.querySelectorAll<IgcGridLiteCell<T>>(IgcGridLiteCell.tagName)
@@ -84,6 +93,8 @@ export default class IgcGridLiteRow<T extends object> extends LitElement {
       ${repeat(
         columns,
         (column) => column.field,
+        // `formattedValue` per row render: a `formatter` may read other record fields,
+        // which a recycled cell with an equal `value` would not see.
         (column, colIndex) => html`
           <igc-grid-lite-cell
             part="cell"
@@ -95,6 +106,7 @@ export default class IgcGridLiteRow<T extends object> extends LitElement {
             .row=${this}
             .rowIndex=${this.index}
             .value=${resolveFieldValue(data, column.field)}
+            .formattedValue=${this._cellText(column.field, data)}
           ></igc-grid-lite-cell>
         `
       )}

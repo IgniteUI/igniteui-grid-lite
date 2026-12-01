@@ -22,6 +22,8 @@ const EXTERNAL = [
   'lit-element/*',
   '@lit/*',
   '@lit-labs/*',
+  // One locale manager: the grid imports it directly too.
+  'igniteui-i18n-core',
 ];
 
 /**
