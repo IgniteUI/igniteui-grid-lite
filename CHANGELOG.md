@@ -13,9 +13,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Body rows expose the `odd`, `even` and `last` custom states: `igc-grid-lite::part(row):state(even)`. Document rules beat the row's `:hover`: restyle stripe colors through the `--ig-grid-row-odd-*` and `--ig-grid-row-even-*` tokens instead. [#94](https://github.com/IgniteUI/igniteui-grid-lite/issues/94)
 - `IgcGridLiteRow.last`: whether the row renders the last data record. Set by the grid. [#94](https://github.com/IgniteUI/igniteui-grid-lite/issues/94)
+- Column `formatter(value, record)`: turns a cell value into the text the cell shows.
+- Column `formatOptions` (`format-options` attribute, JSON): `Intl.NumberFormat` options for `number` columns, e.g. `format-options='{"style":"currency","currency":"USD"}'`. `formatter` takes precedence.
+- Sorting and filtering use the raw value, not the formatted text: `'US'` shown as `'United States'` does not match the filter term `'United'`.
+- Grid `locale`: the locale of `formatOptions`. Without it the grid follows the Ignite UI global locale: the last `setCurrentI18n` or `<html lang>` change, `en-US` by default.
+- `formattedValue` in the cell template context and on `IgcGridLiteCell`: the formatted text, next to the raw `value`.
+- `igniteui-i18n-core` is a direct dependency.
 
 ### Changed
 
+- Cells without a template show `String(value)`: an array value shows `1,2`, not `12`.
 - **BREAKING:** `sortingExpressions`, `filterExpressions` and the `sorting`, `filtering` and `filtered` event payloads return expressions as given. A `'contains'` condition reads back as `'contains'`, not as the operation. Omitted `caseSensitive`, `comparer` and `criteria` read back as `undefined`.
 - Column changes that leave sorting and filtering unaffected (width, visibility, header, templates), and setting the same expressions again, no longer re-run the data pipeline or the remote data hooks.
 - Filters created in the filter row store their condition by name (`'contains'`) and follow the column's `filteringCaseSensitive`, like filters set through the API.

@@ -39,6 +39,10 @@ export default class IgcGridLiteCell<T extends object> extends LitElement {
   @property({ attribute: false })
   public value!: PropertyType<T>;
 
+  /** Text shown without a template. */
+  @property({ attribute: false })
+  public formattedValue = '';
+
   /** The column configuration. */
   @property({ attribute: false })
   public column!: ColumnConfiguration<T>;
@@ -63,6 +67,7 @@ export default class IgcGridLiteCell<T extends object> extends LitElement {
       row: this.row,
       column: this.column,
       value: this.value,
+      formattedValue: this.formattedValue,
     } as unknown as IgcCellContext<T>;
   }
 
@@ -96,7 +101,7 @@ export default class IgcGridLiteCell<T extends object> extends LitElement {
     return cache(
       this.cellTemplate
         ? this.cellTemplate(this.context)
-        : html`<span part="text">${this.value}</span>`
+        : html`<span part="text">${this.formattedValue}</span>`
     );
   }
 }

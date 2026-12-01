@@ -10,6 +10,7 @@ export type {
   BaseColumnSortConfiguration,
   BaseIgcCellContext,
   ColumnConfiguration,
+  ColumnFormatter,
   ColumnSortConfiguration,
   DataPipelineConfiguration,
   DataPipelineHook,

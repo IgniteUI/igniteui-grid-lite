@@ -159,7 +159,41 @@ export interface BaseColumnConfiguration<T extends object, K extends Keys<T> = K
    * Cell template callback.
    */
   cellTemplate?: (params: IgcCellContext<T, K>) => TemplateResult | unknown;
+  /**
+   * Turns a cell value into the text the cell shows. Takes precedence over `formatOptions`.
+   *
+   * @remarks
+   * Sorting and filtering use the raw value: `'US'` shown as `'United States'`
+   * does not match the filter term `'United'`.
+   *
+   * @example
+   * ```typescript
+   * column.formatter = (value, record) => `${value} ${record.unit}`;
+   * ```
+   */
+  formatter?: ColumnFormatter<T, K>;
+  /**
+   * `Intl.NumberFormat` options for the cell text of a `number` column.
+   * Formats in the grid's `locale`.
+   *
+   * @remarks
+   * Sorting and filtering use the raw value. Ignored on other data types.
+   *
+   * @example
+   * ```typescript
+   * column.formatOptions = { style: 'currency', currency: 'USD' };
+   * ```
+   */
+  formatOptions?: Intl.NumberFormatOptions;
 }
+
+/**
+ * Turns a cell value into the text the cell shows.
+ */
+export type ColumnFormatter<T extends object, K extends Keys<T> = Keys<T>> = (
+  value: PropertyType<T, K>,
+  record: T
+) => string;
 
 /**
  * See {@link BaseColumnConfiguration} for the full documentation.
@@ -220,6 +254,11 @@ export interface BaseIgcCellContext<T extends object, K extends Keys<T> = Keys<T
    * The value from the data source for this cell.
    */
   value: PropertyType<T, K>;
+  /**
+   * The text the cell shows without a template: the column `formatter` or
+   * `formatOptions` applied to `value`.
+   */
+  formattedValue: string;
 }
 
 /**

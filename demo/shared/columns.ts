@@ -21,6 +21,8 @@ export function renderColumn<T extends object>(column: ColumnConfiguration<T>) {
       .filteringCaseSensitive=${column.filteringCaseSensitive}
       .cellTemplate=${column.cellTemplate}
       .headerTemplate=${column.headerTemplate}
+      .formatter=${column.formatter}
+      .formatOptions=${column.formatOptions}
     ></igc-grid-lite-column>
   `;
 }

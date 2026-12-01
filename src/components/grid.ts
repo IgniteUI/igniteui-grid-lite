@@ -11,12 +11,14 @@ import { live } from 'lit/directives/live.js';
 import { styleMap } from 'lit/directives/style-map.js';
 import { createDomController } from '../controllers/dom.js';
 import { HeaderStateProvider, headerActions } from '../controllers/header-state.js';
+import { addLocale } from '../controllers/locale.js';
 import { DataPipeline } from '../controllers/pipeline.js';
 import { createStateController } from '../controllers/state.js';
 import { addA11y, headerRowsFor } from '../internal/a11y.js';
 import { DEFAULT_SORT_MODE } from '../internal/constants.js';
 import { COLUMN_UPDATE_CONTEXT } from '../internal/context.js';
 import { getElementFromEventPath } from '../internal/element-from-event-path.js';
+import { createCellText } from '../internal/format.js';
 import { EventEmitterBase } from '../internal/mixins/event-emitter.js';
 import { registerComponent } from '../internal/register.js';
 import { GRID_TAG } from '../internal/tags.js';
@@ -155,6 +157,7 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
   }
 
   private readonly _a11y = addA11y(this, 'grid');
+  private readonly _localeController = addLocale(this);
 
   protected readonly _domController = createDomController<T>(this);
   protected readonly _stateController = createStateController(this, this._domController);
@@ -243,6 +246,18 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
    */
   @property({ attribute: false })
   public dataPipelineConfiguration!: DataPipelineConfiguration<T>;
+
+  /**
+   * The locale of the column `formatOptions`, e.g. `de-DE`.
+   *
+   * @remarks
+   * Without it, or when invalid, the grid follows the Ignite UI global locale:
+   * the last `setCurrentI18n` or `<html lang>` change, `en-US` by default.
+   *
+   * @attr locale
+   */
+  @property()
+  public locale?: string;
 
   /**
    * Set the sort state for the grid.
@@ -338,8 +353,17 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
   /** Columns the row renderer was built from. */
   private _rowColumns?: ColumnConfiguration<T>[];
 
+  /** Locale the row renderer was built with. */
+  private _rowLocale?: string;
+
   protected override willUpdate(props: PropertyValues<this>): void {
     const { columns } = this._stateController;
+
+    if (props.has('locale')) {
+      this._localeController.locale = this.locale;
+    }
+
+    const { locale } = this._localeController;
 
     this._domController.setColumns(columns);
 
@@ -350,9 +374,14 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
     });
 
     // A new `itemTemplate` re-renders every visible row: rebuild only on row input change.
-    if (columns !== this._rowColumns || props.has('adoptRootStyles')) {
+    if (
+      columns !== this._rowColumns ||
+      locale !== this._rowLocale ||
+      props.has('adoptRootStyles')
+    ) {
       this._rowColumns = columns;
-      this._renderRow = this._createRowRenderer(columns);
+      this._rowLocale = locale;
+      this._renderRow = this._createRowRenderer(columns, locale);
     }
   }
 
@@ -515,7 +544,12 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
   /** Rebuilt in {@link IgcGridLite.willUpdate}. */
   protected _renderRow!: VirtualScrollItemTemplate<T>;
 
-  private _createRowRenderer(columns: ColumnConfiguration<T>[]): VirtualScrollItemTemplate<T> {
+  private _createRowRenderer(
+    columns: ColumnConfiguration<T>[],
+    locale: string
+  ): VirtualScrollItemTemplate<T> {
+    const cellText = createCellText(columns, locale);
+
     // Reads the active cell per call: activation must not rebuild the renderer.
     // `live`: a recycled row must not keep a column `markActive` wrote.
     return ({ value, index, isLast }) => html`
@@ -529,6 +563,7 @@ export class IgcGridLite<T extends object = any> extends EventEmitterBase<IgcGri
         .activeColumn=${live(this._stateController.activeCell.columnAt(index))}
         .data=${value}
         .columns=${columns}
+        ._cellText=${cellText}
       ></igc-grid-lite-row>
     `;
   }

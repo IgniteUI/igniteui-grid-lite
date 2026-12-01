@@ -20,6 +20,11 @@ export const PAGES = [
     description: 'Pipeline hooks against a fake server: latency, out-of-order responses, failures.',
   },
   {
+    href: 'formatting.html',
+    title: 'Formatting',
+    description: 'Formatter, Intl options as property and attribute, grid and global locale.',
+  },
+  {
     href: 'columns.html',
     title: 'Columns',
     description:
